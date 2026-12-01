@@ -4,6 +4,7 @@ import { MenuItem } from '../types';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import { publicAsset } from '../../lib/publicAsset';
 import { useScrollDirection } from '../../lib/useScrollDirection';
+import { sanitizeImageUrl } from '../../lib/domain';
 
 const KelolaMenuViewInner: React.FC = () => {
   const {
@@ -47,15 +48,20 @@ const KelolaMenuViewInner: React.FC = () => {
   const [showEditUrlInput, setShowEditUrlInput] = useState(false);
   const fileInputEditRef = useRef<HTMLInputElement>(null);
 
+  const safeNewImage = useMemo(() => sanitizeImageUrl(newImage), [newImage]);
+  const safeEditImage = useMemo(() => sanitizeImageUrl(editImage), [editImage]);
+
   const handleImageFile = (file: File, setter: (url: string) => void) => {
-    if (!file.type.startsWith('image/')) {
-      showToast('Harap pilih file gambar (JPG, PNG, WebP)');
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      showToast('Harap pilih file gambar raster (JPG, PNG, WebP, GIF)', 'warning');
       return;
     }
     const reader = new FileReader();
     reader.onload = (e) => {
       if (typeof e.target?.result === 'string') {
-        setter(e.target.result);
+        const safe = sanitizeImageUrl(e.target.result);
+        if (safe) setter(safe);
       }
     };
     reader.readAsDataURL(file);
@@ -117,13 +123,18 @@ const KelolaMenuViewInner: React.FC = () => {
       return;
     }
 
+    if (editImage.trim() && !safeEditImage) {
+      showToast('URL gambar tidak valid. Gunakan https://, http://, atau path /...', 'warning');
+      return;
+    }
+
     const updated: MenuItem = {
       ...editingItem,
       name: editName.trim(),
       category: editCategory,
       price: priceNum,
       description: editDescription.trim(),
-      image: editImage.trim() || editingItem.image || publicAsset('logo-rawon.png'),
+      image: safeEditImage || sanitizeImageUrl(editingItem.image) || publicAsset('logo-rawon.png'),
       isRecommended: editIsRecommended,
       isFavorite: editIsRecommended,
       isAvailable: editIsAvailable,
@@ -155,6 +166,11 @@ const KelolaMenuViewInner: React.FC = () => {
       return;
     }
 
+    if (newImage.trim() && !safeNewImage) {
+      showToast('URL gambar tidak valid. Gunakan https://, http://, atau path /...', 'warning');
+      return;
+    }
+
     const generatedCode = `MN${String(menuItems.length + 1).padStart(3, '0')}`;
     const newItem: MenuItem = {
       id: `menu-custom-${Date.now()}`,
@@ -163,7 +179,7 @@ const KelolaMenuViewInner: React.FC = () => {
       category: newCategory,
       price: priceNum,
       description: newDescription.trim(),
-      image: newImage.trim() || publicAsset('logo-rawon.png'),
+      image: safeNewImage || publicAsset('logo-rawon.png'),
       isAvailable: true,
       isFavorite: newIsRecommended,
       isRecommended: newIsRecommended,
@@ -472,9 +488,9 @@ const KelolaMenuViewInner: React.FC = () => {
                     placeholder="https://... atau /assets/... (Opsional)"
                     className="w-full px-3 py-2 bg-[#fcf9f4] rounded-lg border border-[#ebe8e3] text-xs outline-none focus:border-[#3d1018]"
                   />
-                ) : newImage ? (
+                ) : safeNewImage ? (
                   <div className="relative rounded-xl overflow-hidden border border-[#ebe8e3] bg-stone-100 h-28 flex items-center justify-center group">
-                    <img src={newImage} alt="Preview Menu" className="h-full w-full object-cover" />
+                    <img src={safeNewImage} alt="Preview Menu" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                     <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-2 transition-opacity">
                       <button
                         type="button"
@@ -654,9 +670,9 @@ const KelolaMenuViewInner: React.FC = () => {
                     placeholder="https://... atau /assets/... (Opsional)"
                     className="w-full px-3 py-2 bg-[#fcf9f4] rounded-lg border border-[#ebe8e3] text-xs outline-none focus:border-[#3d1018]"
                   />
-                ) : editImage ? (
+                ) : safeEditImage ? (
                   <div className="relative rounded-xl overflow-hidden border border-[#ebe8e3] bg-stone-100 h-28 flex items-center justify-center group">
-                    <img src={editImage} alt="Preview Menu" className="h-full w-full object-cover" />
+                    <img src={safeEditImage} alt="Preview Menu" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                     <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-2 transition-opacity">
                       <button
                         type="button"

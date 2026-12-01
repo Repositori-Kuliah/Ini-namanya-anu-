@@ -209,6 +209,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         localStorage.removeItem('rg_pos_master_cache_v2');
         localStorage.removeItem('rg_recent_receipts');
         localStorage.removeItem('rg_mock_staff_list');
+        localStorage.removeItem('rg_pos_cashier_shift');
       } catch {}
     }
   }, []);
@@ -319,7 +320,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updated.autoInventoryDeduction = partial.enableInventoryTracking;
       }
       try {
-        localStorage.setItem('rg_pos_store_settings', JSON.stringify(updated));
+        const { wifiPassword: _omitWifiPassword, ...cacheableSettings } = updated;
+        localStorage.setItem('rg_pos_store_settings', JSON.stringify(cacheableSettings));
       } catch {}
 
       // Sinkronisasi online ke tabel store_settings di Supabase
@@ -422,21 +424,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [storeSettings.soundEnabled]);
 
-  // Cashier Shift State (Buka Kasir & Tutup Kasir Laci)
-  const [cashierShift, setCashierShift] = useState<CashierShift>(() => {
-    try {
-      const saved = localStorage.getItem('rg_pos_cashier_shift');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {
-      isOpen: false,
-      modalAwal: 0,
-      kasMasuk: 0,
-      totalLaci: 0,
-      openedAt: new Date().toISOString(),
-      openedBy: 'Kasir',
-    };
-  });
+  // Cashier Shift State (disimpan hanya di memori sesi React, tidak di localStorage)
+  const [cashierShift, setCashierShift] = useState<CashierShift>(() => ({
+    isOpen: false,
+    modalAwal: 0,
+    kasMasuk: 0,
+    totalLaci: 0,
+    openedAt: new Date().toISOString(),
+    openedBy: 'Kasir',
+  }));
 
   const openCashierShift = useCallback((modalAwal: number) => {
     const shift: CashierShift = {
@@ -448,9 +444,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       openedBy: currentUser.name || 'Kasir',
     };
     setCashierShift(shift);
-    try {
-      localStorage.setItem('rg_pos_cashier_shift', JSON.stringify(shift));
-    } catch {}
   }, [currentUser.name]);
 
   const closeCashierShift = useCallback((physicalCash: number) => {
@@ -463,9 +456,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       closedAt: new Date().toISOString(),
     };
     setCashierShift(closed);
-    try {
-      localStorage.setItem('rg_pos_cashier_shift', JSON.stringify(closed));
-    } catch {}
     return { difference: diff };
   }, [cashierShift]);
 
@@ -1653,15 +1643,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (cashAdded > 0) {
         setCashierShift((prev) => {
           const newKasMasuk = prev.kasMasuk + cashAdded;
-          const updated = {
+          return {
             ...prev,
             kasMasuk: newKasMasuk,
             totalLaci: prev.modalAwal + newKasMasuk,
           };
-          try {
-            localStorage.setItem('rg_pos_cashier_shift', JSON.stringify(updated));
-          } catch {}
-          return updated;
         });
       }
 

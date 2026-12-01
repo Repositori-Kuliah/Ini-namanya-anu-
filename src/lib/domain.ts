@@ -84,3 +84,23 @@ export const subtotalOf = (total: number, opts: BillOptions = {}) =>
 export const toCsv = (rows: any[]) =>
   ['Pesanan,Waktu,Meja,Sumber,Metode,Subtotal,Layanan+PB1,Total',
     ...rows.map((r) => [r.no, r.at, r.table, r.src, r.method, r.subtotal, r.total - r.subtotal, r.total].map(escapeCsvCell).join(','))].join('\n');
+
+const SAFE_RASTER_DATA_URI = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const SAFE_RELATIVE_IMAGE_PATH = /^\/(?!\/)[^\s"'<>]+$/;
+
+export const sanitizeImageUrl = (raw?: string | null): string => {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (SAFE_RELATIVE_IMAGE_PATH.test(trimmed)) return trimmed;
+  if (SAFE_RASTER_DATA_URI.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+};

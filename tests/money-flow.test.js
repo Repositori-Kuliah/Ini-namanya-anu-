@@ -18,6 +18,7 @@ import {
   isLiveOrderStatus,
   itemsSubtotal,
   padTableNumber,
+  sanitizeImageUrl,
   splitFees,
   subtotalOf,
   toCsv,
@@ -108,4 +109,15 @@ test('escapeCsvCell() & toCsv(): aman untuk kode # dan koma/kutip', () => {
     { no: '#DIN-001', at: '2026-12-01', table: '01', src: 'Manual', method: 'Tunai', subtotal: 100000, total: 115500 },
   ]);
   assert.equal(csv.split('\n').length, 2);
+});
+
+test('sanitizeImageUrl(): hanya izinkan https/http, path relatif aman, dan data raster base64', () => {
+  assert.equal(sanitizeImageUrl('https://example.com/rawon.jpg'), 'https://example.com/rawon.jpg');
+  assert.equal(sanitizeImageUrl('http://localhost:3000/img.png'), 'http://localhost:3000/img.png');
+  assert.equal(sanitizeImageUrl('/images/rawon.png'), '/images/rawon.png');
+  assert.equal(sanitizeImageUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
+  assert.equal(sanitizeImageUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeImageUrl('data:image/svg+xml;base64,AAAA'), '');
+  assert.equal(sanitizeImageUrl('data:text/html,<h1>x</h1>'), '');
+  assert.equal(sanitizeImageUrl('//evil.com/a.png'), '');
 });
