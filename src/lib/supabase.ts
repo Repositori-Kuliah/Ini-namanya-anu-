@@ -21,21 +21,19 @@ const getEnv = (key: string, fallback: string = ''): string => {
 
 const url =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
-  getEnv('SUPABASE_URL') ||
-  'https://oktednhbuotgzmcvcner.supabase.co';
+  getEnv('SUPABASE_URL');
 
 const key =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
   getEnv('SUPABASE_ANON_KEY') ||
-  getEnv('SUPABASE_PUBLISHABLE_KEY') ||
-  'sb_publishable_LuXOP_YJDUDbsWcVIMhrTA_nG3Hw5gg';
+  getEnv('SUPABASE_PUBLISHABLE_KEY');
 
 export const isRealSupabaseConfigured = Boolean(url && key);
 export const isDemoMode = false;
 export const supabaseConfigured = isRealSupabaseConfigured;
 
-export const supabase = createClient(url, key, {
+export const supabase = createClient(url || 'https://placeholder.invalid', key || 'placeholder', {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 

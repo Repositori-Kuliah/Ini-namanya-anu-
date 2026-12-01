@@ -28,6 +28,7 @@ export const PesananBaruView: React.FC = () => {
     updateCartQuantity,
     updateCartItemNotes,
     removeFromCart,
+    clearCart,
     sendOrderToKitchen,
     tables,
     storeSettings,
@@ -37,6 +38,7 @@ export const PesananBaruView: React.FC = () => {
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const sendingRef = React.useRef(false);
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
   const [isSuccessSent, setIsSuccessSent] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -115,16 +117,21 @@ export const PesananBaruView: React.FC = () => {
   );
 
   const handleKirimKitchen = async () => {
-    if (cartItems.length === 0 || isSending) return;
+    if (cartItems.length === 0 || isSending || sendingRef.current || storeSettings.forceClose) return;
+    sendingRef.current = true;
     setIsSending(true);
-    const ok = await sendOrderToKitchen();
-    setIsSending(false);
-    if (ok) {
-      setIsSuccessSent(true);
-      setTimeout(() => {
-        setIsSuccessSent(false);
-        setMobileDrawerOpen(false);
-      }, 1500);
+    try {
+      const ok = await sendOrderToKitchen();
+      if (ok) {
+        setIsSuccessSent(true);
+        setTimeout(() => {
+          setIsSuccessSent(false);
+          setMobileDrawerOpen(false);
+        }, 1500);
+      }
+    } finally {
+      sendingRef.current = false;
+      setIsSending(false);
     }
   };
 
@@ -248,7 +255,7 @@ export const PesananBaruView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    cartItems.forEach((ci) => removeFromCart(ci.menuItem.id));
+                    clearCart();
                     setKitchenGeneralNote('');
                     setIsConfirmingReset(false);
                   }}
@@ -397,15 +404,20 @@ export const PesananBaruView: React.FC = () => {
       </div>
 
       {/* Tombol Tindakan */}
+      {storeSettings.forceClose && (
+        <div className="p-2.5 rounded-xl bg-[#ffdadc]/60 border border-[#ba1a1a]/30 text-[11px] font-semibold text-[#ba1a1a] text-center">
+          Restoran sedang tutup sementara. Pesanan baru dinonaktifkan.
+        </div>
+      )}
       <div className="flex gap-2 pt-1 pb-3 sm:pb-0">
         <button
           type="button"
           onClick={handleKirimKitchen}
-          disabled={isSending || cartItems.length === 0}
+          disabled={isSending || cartItems.length === 0 || storeSettings.forceClose}
           className={`w-full py-3.5 sm:py-3 px-4 rounded-xl text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer ${
             isSuccessSent
               ? 'bg-[#3d1018] ring-2 ring-[#fc934f]'
-              : cartItems.length === 0
+              : cartItems.length === 0 || storeSettings.forceClose
               ? 'bg-[#847374] opacity-50 cursor-not-allowed'
               : 'bg-[#3d1018] hover:bg-[#58252c] active:scale-[0.99]'
           }`}
@@ -486,7 +498,7 @@ export const PesananBaruView: React.FC = () => {
               </span>
               <span
                 className={`material-symbols-outlined text-[18px] shrink-0 transition-transform duration-200 ease-out ${
-                  isCategoryOpen ? 'rotate-1 80' : ''
+                  isCategoryOpen ? 'rotate-180' : ''
                 }`}
               >
                 expand_more

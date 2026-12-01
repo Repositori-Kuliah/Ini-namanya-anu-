@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { today } from '../../lib/domain';
+import { escapeCsvCell, today } from '../../lib/domain';
 import { fetchPaid } from '../../lib/report';
 import { TransactionRecord } from '../types';
 import { CustomDatePicker } from './CustomDatePicker';
@@ -31,20 +31,68 @@ export const LaporanView: React.FC = () => {
     return d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
   };
 
-  const handlePreset = (preset: 'today' | '7days' | '30days' | '1year') => {
-    if (preset === 'today') {
-      setStartDate(todayStr);
-      setEndDate(todayStr);
-    } else if (preset === '7days') {
-      setStartDate(getDaysAgo(6));
-      setEndDate(todayStr);
-    } else if (preset === '30days') {
-      setStartDate(getDaysAgo(29));
-      setEndDate(todayStr);
-    } else if (preset === '1year') {
-      setStartDate(getDaysAgo(364));
-      setEndDate(todayStr);
+  const applyDateRange = async (from: string, to: string, method = methodFilter, silent = false) => {
+    if (from === todayStr && to === todayStr && method === 'Semua metode') {
+      setCustomRangeTrx(null);
+      return;
     }
+    setIsLoading(true);
+    try {
+      const dbMethod =
+        method === 'Tunai'
+          ? 'cash'
+          : method === 'QRIS'
+          ? 'qris'
+          : method === 'Kartu Debit'
+          ? 'debit'
+          : 'all';
+      const rows = await fetchPaid(from, to, dbMethod, {
+        enableService: storeSettings?.enableServiceCharge ?? true,
+        serviceRate: storeSettings?.serviceChargeRate ?? 5,
+        enableTax: storeSettings?.enableTax ?? true,
+        taxRate: storeSettings?.taxRate ?? 10,
+        roundingRule: storeSettings?.roundingRule,
+      });
+      if (rows && rows.length > 0) {
+        const mapped: TransactionRecord[] = rows.map((r, idx) => {
+          const hhmm = new Date(r.at)
+            .toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })
+            .replace('.', ':');
+          return {
+            id: `rep-${idx}-${r.no}`,
+            code: `#${r.no}`,
+            time: hhmm,
+            at: r.at,
+            typeMeja: r.isTakeaway || !r.table ? 'Bawa Pulang (Take Away)' : `Meja ${String(r.table).padStart(2, '0')}`,
+            source: r.src === 'qr' ? 'QR meja' : 'Manual',
+            method: r.method === 'cash' ? 'Tunai' : r.method === 'qris' ? 'QRIS' : 'Kartu Debit',
+            subtotal: r.subtotal,
+            tax: r.tax,
+            total: r.total,
+            status: 'Lunas',
+          };
+        });
+        setCustomRangeTrx(mapped);
+      } else {
+        setCustomRangeTrx([]);
+      }
+      if (!silent) showToast(`Filter laporan diterapkan (${from} s/d ${to})`, 'success');
+    } catch (e) {
+      console.warn('Laporan fetchPaid error:', e);
+      if (!silent) showToast('Memuat laporan lokal aktif', 'info');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePreset = (preset: 'today' | '7days' | '30days' | '1year') => {
+    let nextStart = todayStr;
+    if (preset === '7days') nextStart = getDaysAgo(6);
+    else if (preset === '30days') nextStart = getDaysAgo(29);
+    else if (preset === '1year') nextStart = getDaysAgo(364);
+    setStartDate(nextStart);
+    setEndDate(todayStr);
+    void applyDateRange(nextStart, todayStr, methodFilter, true);
   };
 
   const activeTransactions = customRangeTrx !== null ? customRangeTrx : transactions;
@@ -72,61 +120,14 @@ export const LaporanView: React.FC = () => {
   const qrisPct = totalPenjualan ? Math.round((qrisTotal / totalPenjualan) * 1000) / 10 : 0;
   const debitPct = totalPenjualan ? Math.round((debitTotal / totalPenjualan) * 1000) / 10 : 0;
 
-  const handleApplyFilter = async () => {
-    setIsLoading(true);
-    try {
-      const dbMethod =
-        methodFilter === 'Tunai'
-          ? 'cash'
-          : methodFilter === 'QRIS'
-          ? 'qris'
-          : methodFilter === 'Kartu Debit'
-          ? 'debit'
-          : 'all';
-      const rows = await fetchPaid(startDate, endDate, dbMethod, {
-        enableService: storeSettings?.enableServiceCharge ?? true,
-        serviceRate: storeSettings?.serviceChargeRate ?? 5,
-        enableTax: storeSettings?.enableTax ?? true,
-        taxRate: storeSettings?.taxRate ?? 10,
-      });
-      if (rows && rows.length > 0) {
-        const mapped: TransactionRecord[] = rows.map((r, idx) => {
-          const hhmm = new Date(r.at)
-            .toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })
-            .replace('.', ':');
-          return {
-            id: `rep-${idx}-${r.no}`,
-            code: `#${r.no}`,
-            time: hhmm,
-            at: r.at,
-            typeMeja: r.table ? `Meja ${String(r.table).padStart(2, '0')}` : 'Bawa Pulang',
-            source: r.src === 'qr' ? 'QR meja' : 'Manual',
-            method: r.method === 'cash' ? 'Tunai' : r.method === 'qris' ? 'QRIS' : 'Kartu Debit',
-            subtotal: r.subtotal,
-            tax: r.total - r.subtotal,
-            total: r.total,
-            status: 'Lunas',
-          };
-        });
-        setCustomRangeTrx(mapped);
-      } else {
-        setCustomRangeTrx([]);
-      }
-      showToast(`Filter laporan diterapkan (${startDate} s/d ${endDate})`, 'success');
-    } catch (e) {
-      console.warn('Laporan fetchPaid error:', e);
-      showToast('Memuat laporan lokal aktif', 'info');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const handleApplyFilter = () => applyDateRange(startDate, endDate, methodFilter, false);
 
   const handleExportCSV = () => {
     const headers = ['Kode', 'Waktu', 'Tipe/Meja', 'Sumber', 'Metode', 'Subtotal', 'Pajak', 'Total', 'Status'];
     const rows = filteredTransactions.map((t) => [
       t.code,
       t.time,
-      `"${t.typeMeja}"`,
+      t.typeMeja,
       t.source,
       t.method,
       t.subtotal,
@@ -144,15 +145,22 @@ export const LaporanView: React.FC = () => {
       [`Total ${storeSettings.taxName || 'PB1 (Pajak Restoran)'}`, '', '', '', '', '', '', storeSettings.enableTax === false ? 0 : totalPajak, ''],
     ];
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(',')), ...summaryRows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvBody =
+      '\uFEFF' +
+      [
+        headers.map(escapeCsvCell).join(','),
+        ...rows.map((r) => r.map(escapeCsvCell).join(',')),
+        ...summaryRows.map((r) => r.map(escapeCsvCell).join(',')),
+      ].join('\n');
+    const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `Laporan_Rawon_Gusti_${startDate}_sd_${endDate}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     showToast('Laporan transaksi berhasil diunduh dalam format CSV', 'success');
   };
 
@@ -199,9 +207,9 @@ export const LaporanView: React.FC = () => {
         const dt = t.at ? new Date(t.at) : null;
         if (dt) {
           const hour = Number(
-            dt.toLocaleTimeString('id-ID', {
+            dt.toLocaleTimeString('en-GB', {
               hour: '2-digit',
-              hour12: false,
+              hourCycle: 'h23',
               timeZone: 'Asia/Jakarta',
             })
           );
@@ -221,14 +229,12 @@ export const LaporanView: React.FC = () => {
     if (isWeekMode) {
       // 2. 7 Hari
       const buckets: { label: string; dateStr: string; amount: number }[] = [];
-      const cur = new Date(startDate);
-      const end = new Date(endDate);
+      const cur = new Date(`${startDate}T12:00:00+07:00`);
+      const end = new Date(`${endDate}T12:00:00+07:00`);
       while (cur <= end && buckets.length < 7) {
-        const yyyy = cur.getFullYear();
-        const mm = String(cur.getMonth() + 1).padStart(2, '0');
-        const dd = String(cur.getDate()).padStart(2, '0');
-        const dStr = `${yyyy}-${mm}-${dd}`;
-        const dayName = cur.toLocaleDateString('id-ID', { weekday: 'short' });
+        const dStr = cur.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
+        const dd = dStr.slice(8, 10);
+        const dayName = cur.toLocaleDateString('id-ID', { weekday: 'short', timeZone: 'Asia/Jakarta' });
         buckets.push({
           label: `${dayName} ${dd}`,
           dateStr: dStr,
@@ -262,9 +268,8 @@ export const LaporanView: React.FC = () => {
       ];
 
       filteredTransactions.forEach((t) => {
-        const dt = t.at ? new Date(t.at) : null;
-        if (dt) {
-          const day = dt.getDate();
+        if (t.at) {
+          const day = Number(new Date(t.at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }).slice(8, 10));
           const match = buckets.find(
             (b) => day >= b.startDay && day <= b.endDay
           );
@@ -297,9 +302,8 @@ export const LaporanView: React.FC = () => {
     }));
 
     filteredTransactions.forEach((t) => {
-      const dt = t.at ? new Date(t.at) : null;
-      if (dt) {
-        const m = dt.getMonth();
+      if (t.at) {
+        const m = Number(new Date(t.at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }).slice(5, 7)) - 1;
         if (buckets[m]) {
           buckets[m].amount += t.total;
         }

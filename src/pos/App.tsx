@@ -55,9 +55,20 @@ const AppContent: React.FC = () => {
     return <div className="min-h-screen flex items-center justify-center text-sm text-[#524344]">Memuat data outlet…</div>;
   }
 
+  const ALLOWED_VIEWS: Record<string, string[]> = {
+    owner: ['dashboard', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'pengaturan'],
+    admin: ['dashboard', 'meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran', 'pantau-pesanan', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'pengaturan'],
+    kasir: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
+    cashier: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
+    kitchen: ['pantau-pesanan'],
+  };
+  const safeView = (ALLOWED_VIEWS[currentRole] || []).includes(activeView)
+    ? activeView
+    : (ALLOWED_VIEWS[currentRole]?.[0] ?? 'meja-dan-pelanggan');
+
   // Determine which view to render
   const renderCurrentView = () => {
-    switch (activeView) {
+    switch (safeView) {
       case 'dashboard':
         return <DashboardView />;
       case 'meja-dan-pelanggan':
@@ -115,7 +126,7 @@ const AppContent: React.FC = () => {
       {toast && (
         <div
           className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 text-white px-5 py-2.5 rounded-2xl shadow-2xl flex items-center justify-center border max-w-[90vw] animate-in fade-in slide-in-from-top-4 duration-200 text-center ${
-            toast.type === 'warning'
+            toast.type === 'warning' || toast.type === 'error'
               ? 'bg-[#ba1a1a] border-[#ffdadc]/30 shadow-[#ba1a1a]/25'
               : toast.type === 'success'
               ? 'bg-[#1b3b22] border-emerald-500/25 shadow-[#1b3b22]/25'

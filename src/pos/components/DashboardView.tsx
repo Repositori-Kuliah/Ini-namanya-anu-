@@ -57,7 +57,13 @@ export const DashboardView: React.FC = () => {
     }
     let isCurrent = true;
     setIsLoadingRange(true);
-    fetchPaid(dateFrom, dateTo)
+    fetchPaid(dateFrom, dateTo, 'all', {
+      enableService: storeSettings?.enableServiceCharge ?? true,
+      serviceRate: storeSettings?.serviceChargeRate ?? 5,
+      enableTax: storeSettings?.enableTax ?? true,
+      taxRate: storeSettings?.taxRate ?? 10,
+      roundingRule: storeSettings?.roundingRule,
+    })
       .then((rows) => {
         if (!isCurrent) return;
         const mapped: TransactionRecord[] = rows.map((r, idx) => {
@@ -69,11 +75,11 @@ export const DashboardView: React.FC = () => {
             code: `#${r.no}`,
             time: hhmm,
             at: r.at,
-            typeMeja: r.table ? `Meja ${String(r.table).padStart(2, '0')}` : 'Bawa Pulang',
+            typeMeja: r.isTakeaway || !r.table ? 'Bawa Pulang (Take Away)' : `Meja ${String(r.table).padStart(2, '0')}`,
             source: r.src === 'qr' ? 'QR meja' : 'Manual',
             method: r.method === 'cash' ? 'Tunai' : r.method === 'qris' ? 'QRIS' : 'Kartu Debit',
             subtotal: r.subtotal,
-            tax: r.total - r.subtotal,
+            tax: r.tax,
             total: r.total,
             status: 'Lunas'
           };
@@ -89,7 +95,16 @@ export const DashboardView: React.FC = () => {
     return () => {
       isCurrent = false;
     };
-  }, [dateFrom, dateTo, todayStr]);
+  }, [
+    dateFrom,
+    dateTo,
+    todayStr,
+    storeSettings?.enableServiceCharge,
+    storeSettings?.serviceChargeRate,
+    storeSettings?.enableTax,
+    storeSettings?.taxRate,
+    storeSettings?.roundingRule,
+  ]);
 
   const activeTransactions = customRangeTrx !== null ? customRangeTrx : transactions;
 
@@ -173,9 +188,9 @@ export const DashboardView: React.FC = () => {
         const dt = t.at ? new Date(t.at) : null;
         if (dt) {
           const hour = Number(
-            dt.toLocaleTimeString('id-ID', {
+            dt.toLocaleTimeString('en-GB', {
               hour: '2-digit',
-              hour12: false,
+              hourCycle: 'h23',
               timeZone: 'Asia/Jakarta',
             })
           );
@@ -195,14 +210,12 @@ export const DashboardView: React.FC = () => {
     if (isWeekMode) {
       // 2. 7 Hari
       const buckets: { label: string; dateStr: string; amount: number }[] = [];
-      const cur = new Date(dateFrom);
-      const end = new Date(dateTo);
+      const cur = new Date(`${dateFrom}T12:00:00+07:00`);
+      const end = new Date(`${dateTo}T12:00:00+07:00`);
       while (cur <= end && buckets.length < 7) {
-        const yyyy = cur.getFullYear();
-        const mm = String(cur.getMonth() + 1).padStart(2, '0');
-        const dd = String(cur.getDate()).padStart(2, '0');
-        const dStr = `${yyyy}-${mm}-${dd}`;
-        const dayName = cur.toLocaleDateString('id-ID', { weekday: 'short' });
+        const dStr = cur.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
+        const dd = dStr.slice(8, 10);
+        const dayName = cur.toLocaleDateString('id-ID', { weekday: 'short', timeZone: 'Asia/Jakarta' });
         buckets.push({
           label: `${dayName} ${dd}`,
           dateStr: dStr,
@@ -232,9 +245,8 @@ export const DashboardView: React.FC = () => {
       ];
 
       filteredTrx.forEach((t) => {
-        const dt = t.at ? new Date(t.at) : null;
-        if (dt) {
-          const day = dt.getDate();
+        if (t.at) {
+          const day = Number(toWIBDate(t.at).slice(8, 10));
           const match = buckets.find(
             (b) => day >= b.startDay && day <= b.endDay
           );
@@ -267,9 +279,8 @@ export const DashboardView: React.FC = () => {
     }));
 
     filteredTrx.forEach((t) => {
-      const dt = t.at ? new Date(t.at) : null;
-      if (dt) {
-        const m = dt.getMonth();
+      if (t.at) {
+        const m = Number(toWIBDate(t.at).slice(5, 7)) - 1;
         if (buckets[m]) {
           buckets[m].amount += t.total;
         }
@@ -371,7 +382,7 @@ export const DashboardView: React.FC = () => {
         <div className="flex items-center justify-between sm:flex-col sm:items-start py-2.5 sm:py-0 sm:px-2 first:pt-0 sm:first:pt-0 last:pb-0 sm:last:pb-0">
           <span className="text-[11px] font-semibold text-[#847374] uppercase tracking-wider">Jumlah Transaksi</span>
           <div className="text-base sm:text-xl font-bold font-serif text-[#1c1c19] sm:mt-0.5 tabular-nums">
-            {transactions.length} <span className="text-xs font-normal text-[#847374]">struk</span>
+            {filteredTrx.length} <span className="text-xs font-normal text-[#847374]">struk</span>
           </div>
         </div>
 

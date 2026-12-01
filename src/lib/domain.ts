@@ -45,6 +45,35 @@ export const splitFees = (total: number, subtotal: number, opts: BillOptions = {
 
 export const changeDue = (received: number, total: number) => Math.max(0, received - total);
 
+export const NON_LIVE_ORDER_STATUSES = new Set(['draft', 'cancelled', 'pending', 'pending_confirmation']);
+export const isLiveOrderStatus = (status?: string | null) => !NON_LIVE_ORDER_STATUSES.has(String(status ?? ''));
+
+export const validateCashPayment = (
+  received: number | undefined,
+  total: number,
+): { ok: true; change: number } | { ok: false; shortfall: number } => {
+  if (typeof received !== 'number' || !Number.isFinite(received) || !Number.isFinite(total) || total <= 0) {
+    return { ok: false, shortfall: Math.max(0, total || 0) };
+  }
+  if (received < total) {
+    return { ok: false, shortfall: total - received };
+  }
+  return { ok: true, change: received - total };
+};
+
+export const padTableNumber = (n: number | string) => {
+  const num = typeof n === 'number' ? n : parseInt(String(n), 10);
+  if (isNaN(num) || num < 0) return '--';
+  if (num === 0) return '00';
+  return String(num).padStart(2, '0');
+};
+
+export const escapeCsvCell = (value: unknown): string => {
+  const raw = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
 export const NEXT: Record<string, string> = { submitted: 'preparing', preparing: 'ready', ready: 'served' };
 export const LABEL: Record<string, string> = { submitted: 'Terkirim', preparing: 'Diproses', ready: 'Siap diantar', served: 'Disajikan' };
 export const itemsSubtotal = (items: { unit_price: number; quantity: number }[]) => sum(items.map((i) => i.unit_price * i.quantity));
@@ -54,4 +83,4 @@ export const subtotalOf = (total: number, opts: BillOptions = {}) =>
   Math.round(total / ((1 + serviceRateOf(opts)) * (1 + taxRateOf(opts)))); // balikan dari layanan + PB1
 export const toCsv = (rows: any[]) =>
   ['Pesanan,Waktu,Meja,Sumber,Metode,Subtotal,Layanan+PB1,Total',
-    ...rows.map((r) => [r.no, r.at, r.table, r.src, r.method, r.subtotal, r.total - r.subtotal, r.total].join(','))].join('\n');
+    ...rows.map((r) => [r.no, r.at, r.table, r.src, r.method, r.subtotal, r.total - r.subtotal, r.total].map(escapeCsvCell).join(','))].join('\n');

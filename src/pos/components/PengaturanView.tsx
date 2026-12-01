@@ -1,5 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { ToggleSwitch } from './ToggleSwitch';
+import {
+  clampRate,
+  normalizeFinancialSettings,
+  normalizeOperatingHours,
+  normalizeWifiSettings,
+  DEFAULT_WIFI_PASSWORD,
+  DEFAULT_WIFI_SSID,
+} from '../../lib/settings';
+
+type RoundingRule = 'none' | '100' | '500' | '1000';
+
+const ROUNDING_OPTIONS: { value: RoundingRule; label: string }[] = [
+  { value: 'none', label: 'Tanpa Pembulatan' },
+  { value: '100', label: 'Ke Atas Rp 100' },
+  { value: '500', label: 'Terdekat Rp 500' },
+  { value: '1000', label: 'Ke Atas Rp 1.000' },
+];
 
 export const PengaturanView: React.FC = () => {
   const {
@@ -11,36 +29,125 @@ export const PengaturanView: React.FC = () => {
   // --- State Finansial & Pajak Modular ---
   const [enableTaxInput, setEnableTaxInput] = useState(storeSettings.enableTax ?? true);
   const [taxNameInput, setTaxNameInput] = useState(storeSettings.taxName || 'PB1');
-  const [taxRateInput, setTaxRateInput] = useState(storeSettings.taxRate ?? 10);
+  const [taxRateInput, setTaxRateInput] = useState(String(storeSettings.taxRate ?? 10));
 
   const [enableServiceInput, setEnableServiceInput] = useState(storeSettings.enableServiceCharge ?? true);
   const [serviceNameInput, setServiceNameInput] = useState(storeSettings.serviceChargeName || 'Biaya Layanan');
-  const [serviceRateInput, setServiceRateInput] = useState(storeSettings.serviceChargeRate ?? 5);
+  const [serviceRateInput, setServiceRateInput] = useState(String(storeSettings.serviceChargeRate ?? 5));
+
+  const [roundingRuleInput, setRoundingRuleInput] = useState<RoundingRule>(storeSettings.roundingRule ?? 'none');
+
+  // Pengaturan Jam Operasional
+  const [openHourInput, setOpenHourInput] = useState(storeSettings.openHour || '08:00');
+  const [closeHourInput, setCloseHourInput] = useState(storeSettings.closeHour || '22:00');
 
   // Pengaturan WiFi Tamu Restoran
   const [enableWifiInput, setEnableWifiInput] = useState(storeSettings.enableGuestWifi ?? true);
-  const [wifiSsidInput, setWifiSsidInput] = useState(storeSettings.wifiSsid || 'RawonGusti_VIP');
-  const [wifiPasswordInput, setWifiPasswordInput] = useState(storeSettings.wifiPassword || 'rawonenak08');
+  const [wifiSsidInput, setWifiSsidInput] = useState(storeSettings.wifiSsid || DEFAULT_WIFI_SSID);
+  const [wifiPasswordInput, setWifiPasswordInput] = useState(storeSettings.wifiPassword || DEFAULT_WIFI_PASSWORD);
+  const [showWifiPassword, setShowWifiPassword] = useState(false);
+
+  // Sinkronkan form lokal saat storeSettings terhidrasi dari Supabase.
+  useEffect(() => {
+    setEnableTaxInput(storeSettings.enableTax ?? true);
+    setTaxNameInput(storeSettings.taxName ?? '');
+    setTaxRateInput(String(storeSettings.taxRate ?? 10));
+    setEnableServiceInput(storeSettings.enableServiceCharge ?? true);
+    setServiceNameInput(storeSettings.serviceChargeName ?? '');
+    setServiceRateInput(String(storeSettings.serviceChargeRate ?? 5));
+    setRoundingRuleInput(storeSettings.roundingRule ?? 'none');
+    setOpenHourInput(storeSettings.openHour || '08:00');
+    setCloseHourInput(storeSettings.closeHour || '22:00');
+    setEnableWifiInput(storeSettings.enableGuestWifi ?? true);
+    setWifiSsidInput(storeSettings.wifiSsid ?? '');
+    setWifiPasswordInput(storeSettings.wifiPassword ?? '');
+  }, [
+    storeSettings.enableTax,
+    storeSettings.taxName,
+    storeSettings.taxRate,
+    storeSettings.enableServiceCharge,
+    storeSettings.serviceChargeName,
+    storeSettings.serviceChargeRate,
+    storeSettings.roundingRule,
+    storeSettings.openHour,
+    storeSettings.closeHour,
+    storeSettings.enableGuestWifi,
+    storeSettings.wifiSsid,
+    storeSettings.wifiPassword,
+  ]);
+
+  const handleToggleForceClose = () => {
+    const next = !storeSettings.forceClose;
+    if (next && !window.confirm('Tutup restoran sementara? Pesanan baru akan dinonaktifkan sampai dibuka kembali.')) {
+      return;
+    }
+    updateStoreSettings({ forceClose: next });
+    showToast(`Status outlet: ${next ? 'Tutup Sementara' : 'Buka Normal'}`, next ? 'warning' : 'success');
+  };
 
   const handleSaveFinancials = (e: React.FormEvent) => {
     e.preventDefault();
-    updateStoreSettings({
+    const normalized = normalizeFinancialSettings({
       enableTax: enableTaxInput,
       taxName: taxNameInput,
       taxRate: taxRateInput,
       enableServiceCharge: enableServiceInput,
       serviceChargeName: serviceNameInput,
       serviceChargeRate: serviceRateInput,
+      roundingRule: roundingRuleInput,
+    });
+
+    setTaxNameInput(normalized.taxName ?? '');
+    setTaxRateInput(String(normalized.taxRate ?? 0));
+    setServiceNameInput(normalized.serviceChargeName ?? '');
+    setServiceRateInput(String(normalized.serviceChargeRate ?? 0));
+    setRoundingRuleInput(normalized.roundingRule ?? 'none');
+
+    updateStoreSettings({
+      enableTax: normalized.enableTax,
+      taxName: normalized.taxName,
+      taxRate: normalized.taxRate,
+      enableServiceCharge: normalized.enableServiceCharge,
+      serviceChargeName: normalized.serviceChargeName,
+      serviceChargeRate: normalized.serviceChargeRate,
+      roundingRule: normalized.roundingRule,
     });
     showToast('Pengaturan Pajak & Biaya Layanan berhasil disimpan', 'success');
   };
 
+  const handleSaveOperatingHours = (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalized = normalizeOperatingHours(openHourInput, closeHourInput);
+    if (!normalized.valid) {
+      showToast('Jam operasional tidak valid. Pastikan format HH:MM dan jam buka lebih awal dari jam tutup.', 'error');
+      return;
+    }
+    setOpenHourInput(normalized.openHour);
+    setCloseHourInput(normalized.closeHour);
+    updateStoreSettings({ openHour: normalized.openHour, closeHour: normalized.closeHour });
+    showToast('Jam operasional berhasil disimpan', 'success');
+  };
+
+  const handleToggleWifi = () => {
+    const next = !enableWifiInput;
+    setEnableWifiInput(next);
+    updateStoreSettings({ enableGuestWifi: next });
+    showToast(`WiFi tamu restoran ${next ? 'diaktifkan' : 'dinonaktifkan (disembunyikan dari pelanggan)'}`, 'info');
+  };
+
   const handleSaveWifi = (e: React.FormEvent) => {
     e.preventDefault();
-    updateStoreSettings({
+    const normalized = normalizeWifiSettings({
       enableGuestWifi: enableWifiInput,
-      wifiSsid: wifiSsidInput.trim() || 'RawonGusti_VIP',
-      wifiPassword: wifiPasswordInput.trim() || 'rawonenak08',
+      wifiSsid: wifiSsidInput,
+      wifiPassword: wifiPasswordInput,
+    });
+    setWifiSsidInput(normalized.wifiSsid ?? DEFAULT_WIFI_SSID);
+    setWifiPasswordInput(normalized.wifiPassword ?? DEFAULT_WIFI_PASSWORD);
+    updateStoreSettings({
+      enableGuestWifi: normalized.enableGuestWifi,
+      wifiSsid: normalized.wifiSsid,
+      wifiPassword: normalized.wifiPassword,
     });
     showToast('Pengaturan WiFi Tamu Restoran berhasil disimpan', 'success');
   };
@@ -64,25 +171,13 @@ export const PengaturanView: React.FC = () => {
             <span className={`text-xs font-bold ${storeSettings.forceClose ? 'text-[#ba1a1a]' : 'text-[#1c602a]'}`}>
               {storeSettings.forceClose ? 'Tutup' : 'Buka'}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !storeSettings.forceClose;
-                updateStoreSettings({ forceClose: next });
-                showToast(`Status outlet: ${next ? 'Tutup Sementara' : 'Buka Normal'}`, next ? 'warning' : 'success');
-              }}
-              className={`w-12 h-6 shrink-0 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-200 ${
-                storeSettings.forceClose ? 'bg-[#ba1a1a]' : 'bg-[#e0dcd8]'
-              }`}
-              aria-pressed={storeSettings.forceClose}
+            <ToggleSwitch
+              checked={storeSettings.forceClose}
+              onToggle={handleToggleForceClose}
+              label="Tutup Restoran Sementara"
+              activeColorClass="bg-[#ba1a1a]"
               title={storeSettings.forceClose ? 'Buka kembali outlet' : 'Tutup sementara outlet'}
-            >
-              <div
-                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
-                  storeSettings.forceClose ? 'translate-x-6' : 'translate-x-0'
-                }`}
-              />
-            </button>
+            />
           </div>
         </div>
       </div>
@@ -107,20 +202,11 @@ export const PengaturanView: React.FC = () => {
                     Pajak Restoran (PB1 / PPN)
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setEnableTaxInput(!enableTaxInput)}
-                  className={`w-12 h-6 shrink-0 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-200 ${
-                    enableTaxInput ? 'bg-[#3d1018]' : 'bg-[#e0dcd8]'
-                  }`}
-                  aria-pressed={enableTaxInput}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
-                      enableTaxInput ? 'translate-x-6' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                <ToggleSwitch
+                  checked={enableTaxInput}
+                  onToggle={() => setEnableTaxInput(!enableTaxInput)}
+                  label="Aktifkan Pajak Restoran"
+                />
               </div>
 
               {/* Input Label & Tarif */}
@@ -148,9 +234,11 @@ export const PengaturanView: React.FC = () => {
                     type="number"
                     min="0"
                     max="100"
+                    step="any"
                     disabled={!enableTaxInput}
                     value={taxRateInput}
-                    onChange={(e) => setTaxRateInput(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                    onChange={(e) => setTaxRateInput(e.target.value)}
+                    onBlur={() => setTaxRateInput(String(clampRate(taxRateInput, 10)))}
                     className="w-full px-3 py-1.5 bg-white border border-[#ebe8e3] rounded-lg text-xs font-bold text-[#1c1c19] outline-none focus:border-[#3d1018]"
                   />
                 </div>
@@ -165,20 +253,11 @@ export const PengaturanView: React.FC = () => {
                     Biaya Layanan (Service Charge)
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setEnableServiceInput(!enableServiceInput)}
-                  className={`w-12 h-6 shrink-0 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-200 ${
-                    enableServiceInput ? 'bg-[#3d1018]' : 'bg-[#e0dcd8]'
-                  }`}
-                  aria-pressed={enableServiceInput}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
-                      enableServiceInput ? 'translate-x-6' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                <ToggleSwitch
+                  checked={enableServiceInput}
+                  onToggle={() => setEnableServiceInput(!enableServiceInput)}
+                  label="Aktifkan Biaya Layanan"
+                />
               </div>
 
               {/* Input Label & Tarif Layanan */}
@@ -206,13 +285,42 @@ export const PengaturanView: React.FC = () => {
                     type="number"
                     min="0"
                     max="100"
+                    step="any"
                     disabled={!enableServiceInput}
                     value={serviceRateInput}
-                    onChange={(e) => setServiceRateInput(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                    onChange={(e) => setServiceRateInput(e.target.value)}
+                    onBlur={() => setServiceRateInput(String(clampRate(serviceRateInput, 5)))}
                     className="w-full px-3 py-1.5 bg-white border border-[#ebe8e3] rounded-lg text-xs font-bold text-[#1c1c19] outline-none focus:border-[#3d1018]"
                   />
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Aturan Pembulatan */}
+          <div className="pt-1">
+            <span className="text-[10px] font-bold text-[#847374] uppercase block mb-1.5">
+              Aturan Pembulatan Total
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {ROUNDING_OPTIONS.map((option) => {
+                const active = roundingRuleInput === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setRoundingRuleInput(option.value)}
+                    aria-pressed={active}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                      active
+                        ? 'bg-[#3d1018] text-white border-[#3d1018] shadow-xs'
+                        : 'bg-[#fcf9f4] text-[#524344] border-[#ebe8e3] hover:bg-[#f0ede9]'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -228,12 +336,91 @@ export const PengaturanView: React.FC = () => {
         </form>
       </div>
 
-      {/* ================= BARIS 3: MODUL FITUR OUTLET ================= */}
+      {/* ================= BARIS 3: JAM OPERASIONAL & FITUR ================= */}
       <div className="space-y-4">
         <div className="pb-2 border-b border-[#ebe8e3]">
           <h2 className="font-bold text-sm text-[#1c1c19]">
             Layanan &amp; Fitur Restoran
           </h2>
+        </div>
+
+        {/* Modul: Jam Operasional */}
+        <div className="bg-white p-5 rounded-2xl border border-[#ebe8e3] shadow-xs">
+          <form onSubmit={handleSaveOperatingHours} className="space-y-3 sm:space-y-0 sm:flex sm:items-end sm:justify-between sm:gap-4">
+            <div>
+              <h3 className="font-bold text-sm text-[#1c1c19]">Jam Operasional</h3>
+              <p className="text-[11px] text-[#524344]">Dipakai dashboard dan laporan untuk menghitung operasional.</p>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label htmlFor="open-hour-input" className="text-[10px] font-bold text-[#847374] uppercase block mb-1">
+                  Jam Buka
+                </label>
+                <input
+                  id="open-hour-input"
+                  type="time"
+                  value={openHourInput}
+                  onChange={(e) => setOpenHourInput(e.target.value)}
+                  className="h-9 px-3 text-xs font-semibold rounded-lg border border-[#ebe8e3] bg-white focus:outline-none focus:border-[#3d1018]"
+                />
+              </div>
+              <div>
+                <label htmlFor="close-hour-input" className="text-[10px] font-bold text-[#847374] uppercase block mb-1">
+                  Jam Tutup
+                </label>
+                <input
+                  id="close-hour-input"
+                  type="time"
+                  value={closeHourInput}
+                  onChange={(e) => setCloseHourInput(e.target.value)}
+                  className="h-9 px-3 text-xs font-semibold rounded-lg border border-[#ebe8e3] bg-white focus:outline-none focus:border-[#3d1018]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="h-9 px-4 rounded-xl bg-[#3d1018] hover:bg-[#58252c] text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center"
+              >
+                <span>Simpan Jam</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Modul: Suara, KDS, Stok */}
+        <div className="bg-white p-5 rounded-2xl border border-[#ebe8e3] shadow-xs divide-y divide-[#ebe8e3]">
+          <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+            <div>
+              <h3 className="font-bold text-xs text-[#1c1c19]">Suara Notifikasi</h3>
+              <p className="text-[11px] text-[#524344]">Bunyi ding saat pesanan baru atau panggilan pelanggan masuk.</p>
+            </div>
+            <ToggleSwitch
+              checked={storeSettings.soundEnabled}
+              onToggle={() => updateStoreSettings({ soundEnabled: !storeSettings.soundEnabled })}
+              label="Aktifkan Suara Notifikasi"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+            <div>
+              <h3 className="font-bold text-xs text-[#1c1c19]">Layar Dapur (KDS)</h3>
+              <p className="text-[11px] text-[#524344]">Tampilkan modul Kitchen Display System untuk staf dapur.</p>
+            </div>
+            <ToggleSwitch
+              checked={storeSettings.enableKitchenDisplay ?? storeSettings.kdsEnabled ?? false}
+              onToggle={() => updateStoreSettings({ enableKitchenDisplay: !(storeSettings.enableKitchenDisplay ?? storeSettings.kdsEnabled ?? false) })}
+              label="Aktifkan Layar Dapur (KDS)"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+            <div>
+              <h3 className="font-bold text-xs text-[#1c1c19]">Potong Stok Otomatis</h3>
+              <p className="text-[11px] text-[#524344]">Kurangi stok bahan baku otomatis setiap pesanan dibayar.</p>
+            </div>
+            <ToggleSwitch
+              checked={storeSettings.enableInventoryTracking ?? storeSettings.autoInventoryDeduction ?? false}
+              onToggle={() => updateStoreSettings({ enableInventoryTracking: !(storeSettings.enableInventoryTracking ?? storeSettings.autoInventoryDeduction ?? false) })}
+              label="Aktifkan Potong Stok Otomatis"
+            />
+          </div>
         </div>
 
         {/* Modul 3: WiFi Tamu Restoran */}
@@ -247,75 +434,60 @@ export const PengaturanView: React.FC = () => {
 
               {/* Toggle di mobile (berdampingan di sebelah kanan header) */}
               <div className="lg:hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !enableWifiInput;
-                    setEnableWifiInput(next);
-                    updateStoreSettings({ enableGuestWifi: next });
-                    showToast(`WiFi tamu restoran ${next ? 'diaktifkan' : 'dinonaktifkan (disembunyikan dari pelanggan)'}`, 'info');
-                  }}
-                  className={`w-12 h-6 shrink-0 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-200 ${
-                    enableWifiInput ? 'bg-[#3d1018]' : 'bg-[#e0dcd8]'
-                  }`}
-                  aria-pressed={enableWifiInput}
-                  aria-label="Toggle WiFi Tamu"
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
-                      enableWifiInput ? 'translate-x-6' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                <ToggleSwitch
+                  checked={enableWifiInput}
+                  onToggle={handleToggleWifi}
+                  label="Toggle WiFi Tamu"
+                />
               </div>
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 w-full lg:w-auto">
               {/* Toggle di Desktop */}
               <div className="hidden lg:flex items-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !enableWifiInput;
-                    setEnableWifiInput(next);
-                    updateStoreSettings({ enableGuestWifi: next });
-                    showToast(`WiFi tamu restoran ${next ? 'diaktifkan' : 'dinonaktifkan (disembunyikan dari pelanggan)'}`, 'info');
-                  }}
-                  className={`w-12 h-6 shrink-0 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-200 ${
-                    enableWifiInput ? 'bg-[#3d1018]' : 'bg-[#e0dcd8]'
-                  }`}
+                <ToggleSwitch
+                  checked={enableWifiInput}
+                  onToggle={handleToggleWifi}
+                  label="Toggle WiFi Tamu"
                   title={enableWifiInput ? 'Klik untuk menonaktifkan WiFi tamu' : 'Klik untuk mengaktifkan WiFi tamu'}
-                  aria-pressed={enableWifiInput}
-                  aria-label="Toggle WiFi Tamu"
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
-                      enableWifiInput ? 'translate-x-6' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                />
               </div>
 
               <div className={`flex flex-col sm:flex-row items-center gap-2 transition-opacity ${!enableWifiInput ? 'opacity-40 pointer-events-none' : ''}`}>
                 <div className="w-full sm:w-44">
+                  <label htmlFor="wifi-ssid-input" className="sr-only">Nama / SSID WiFi</label>
                   <input
+                    id="wifi-ssid-input"
                     type="text"
                     disabled={!enableWifiInput}
                     value={wifiSsidInput}
                     onChange={(e) => setWifiSsidInput(e.target.value)}
                     placeholder="Nama / SSID WiFi"
+                    aria-label="Nama / SSID WiFi"
                     className="w-full h-9 px-3 text-xs font-medium rounded-lg border border-[#ebe8e3] bg-white focus:outline-none focus:border-[#3d1018]"
                   />
                 </div>
-                <div className="w-full sm:w-40">
+                <div className="w-full sm:w-44 relative">
+                  <label htmlFor="wifi-password-input" className="sr-only">Kata Sandi WiFi</label>
                   <input
-                    type="text"
+                    id="wifi-password-input"
+                    type={showWifiPassword ? 'text' : 'password'}
                     disabled={!enableWifiInput}
                     value={wifiPasswordInput}
                     onChange={(e) => setWifiPasswordInput(e.target.value)}
                     placeholder="Kata Sandi WiFi"
-                    className="w-full h-9 px-3 text-xs font-mono font-medium rounded-lg border border-[#ebe8e3] bg-white focus:outline-none focus:border-[#3d1018]"
+                    aria-label="Kata Sandi WiFi"
+                    className="w-full h-9 pl-3 pr-16 text-xs font-mono font-medium rounded-lg border border-[#ebe8e3] bg-white focus:outline-none focus:border-[#3d1018]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowWifiPassword((prev) => !prev)}
+                    aria-label={showWifiPassword ? 'Sembunyikan kata sandi WiFi' : 'Tampilkan kata sandi WiFi'}
+                    aria-pressed={showWifiPassword}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-1 text-[10px] font-bold text-[#3d1018] hover:text-[#58252c] cursor-pointer"
+                  >
+                    {showWifiPassword ? 'Sembunyikan' : 'Lihat'}
+                  </button>
                 </div>
                 <button
                   type="submit"

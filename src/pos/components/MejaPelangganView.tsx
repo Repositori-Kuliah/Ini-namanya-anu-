@@ -277,7 +277,7 @@ const MejaPelangganViewInner: React.FC = () => {
                         <div className="min-w-0 flex-1">
                           <span className="text-[#1c1c19] truncate block font-medium">{item.name}</span>
                           <span className="text-[11px] text-[#847374] tabular-nums">
-                            {item.quantity > 1 ? `${item.quantity}× ` : ''}Rp {item.price.toLocaleString('id-ID')}
+                            {item.quantity > 1 ? `${item.quantity}× ` : ''}Rp {(item.price * item.quantity).toLocaleString('id-ID')}
                           </span>
                         </div>
                         <button
@@ -418,7 +418,7 @@ const MejaPelangganViewInner: React.FC = () => {
                           <div className="min-w-0 flex-1">
                             <span className="text-[#1c1c19] truncate block font-medium">{item.name}</span>
                             <span className="text-[11px] text-[#847374] tabular-nums">
-                              {item.quantity > 1 ? `${item.quantity}× ` : ''}Rp {item.price.toLocaleString('id-ID')}
+                              {item.quantity > 1 ? `${item.quantity}× ` : ''}Rp {(item.price * item.quantity).toLocaleString('id-ID')}
                             </span>
                           </div>
                           <button
@@ -501,7 +501,7 @@ const MejaPelangganViewInner: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    Batalkan <b>{itemToDelete.name}</b> (Rp {itemToDelete.price.toLocaleString('id-ID')}) dari <b>Meja {selectedTable.number}</b>?
+                    Batalkan <b>{itemToDelete.name}</b> (Rp {(itemToDelete.price * itemToDelete.quantity).toLocaleString('id-ID')}) dari <b>Meja {selectedTable.number}</b>?
                   </>
                 )}
               </p>

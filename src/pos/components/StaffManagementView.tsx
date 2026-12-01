@@ -107,82 +107,76 @@ export const StaffManagementView: React.FC = () => {
     return matchesSearch && matchesRole && matchesStatus;
   });
 
+  const isManager = currentUser?.role === 'admin' || currentUser?.role === 'owner';
+
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isManager) {
+      showToast('Hanya Admin atau Owner yang dapat mengelola akun staf', 'warning');
+      return;
+    }
     if (!newName.trim() || !newEmail.trim() || !newPassword || saving) return;
     if (newPassword.length < 6) {
       showToast('Kata sandi minimal 6 karakter', 'warning');
       return;
     }
     setSaving(true);
+    const cleanEmail = newEmail.trim().toLowerCase();
 
-    const newId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-0000-0000-' + Date.now().toString(16).padStart(12, '0');
-    const newStaffItem: Row = {
-      id: newId,
-      name: newName.trim(),
-      email: newEmail.trim().toLowerCase(),
-      role: newRole,
-      avatar: '',
-      shift: 'Shift Siang 10.00 - 18.00',
-      terminal: 'Terminal #01',
-      active: true,
-      lastLogin: 'Baru ditambahkan',
-    };
-
-    // 1. Simpan langsung ke Supabase profiles
     try {
-      const { error: insErr } = await supabase.from('profiles').insert({
-        id: newId,
-        full_name: newName.trim(),
-        email: newEmail.trim().toLowerCase(),
-        role: newRole,
-        is_active: true,
+      const { error: rpcErr } = await supabase.rpc('create_staff_account', {
+        p_email: cleanEmail,
+        p_password: newPassword,
+        p_name: newName.trim(),
+        p_role: newRole,
       });
-      if (insErr) {
-        showToast('Gagal simpan ke database: ' + insErr.message, 'warning');
-        setSaving(false);
+      if (rpcErr) {
+        showToast('Gagal membuat akun staf: ' + rpcErr.message, 'warning');
         return;
       }
+      await loadStaff();
+      setShowAddModal(false);
+      showToast(`Akun staf ${newName.trim()} berhasil ditambahkan`, 'success');
+      setNewName('');
+      setNewEmail('');
+      setNewPassword('');
+      setShowPassword(false);
     } catch (err: any) {
       showToast('Gagal simpan ke database: ' + (err?.message || 'Error'), 'warning');
+    } finally {
       setSaving(false);
-      return;
     }
-
-    // 2. Update state lokal (Optimistic)
-    setStaffList((prev) => [newStaffItem, ...prev]);
-
-    setSaving(false);
-    setShowAddModal(false);
-    showToast(`Akun staf ${newName} berhasil ditambahkan`, 'success');
-    setNewName('');
-    setNewEmail('');
-    setNewPassword('');
-    setShowPassword(false);
   };
 
   const toggleActive = async (staf: Row) => {
-    if (staf.id === currentUser?.id) {
-      showToast('Tidak dapat menonaktifkan akun yang sedang digunakan saat ini', 'warning');
+    if (!isManager) {
+      showToast('Hanya Admin atau Owner yang dapat mengubah status staf', 'warning');
+      return;
+    }
+    if (staf.id === currentUser?.id || staf.role === 'admin' || staf.role === 'owner') {
+      showToast('Tidak dapat menonaktifkan akun Admin/Owner atau akun yang sedang digunakan', 'warning');
       return;
     }
 
     const nextActive = !staf.active;
 
-    // 1. Sync Supabase
-    try {
-      await supabase.from('profiles').update({ is_active: nextActive }).eq('id', staf.id);
-    } catch { }
+    const { error } = await supabase.from('profiles').update({ is_active: nextActive }).eq('id', staf.id);
+    if (error) {
+      showToast('Gagal mengubah status staf: ' + error.message, 'warning');
+      return;
+    }
 
-    // 2. Update state
     setStaffList((prev) => prev.map((s) => (s.id === staf.id ? { ...s, active: nextActive } : s)));
-
     showToast(`${staf.name} berhasil ${nextActive ? 'diaktifkan kembali' : 'dinonaktifkan'}`, 'info');
   };
 
   const handleDeleteStaff = async (staf: Row) => {
-    if (staf.role === 'admin' || staf.id === currentUser?.id) {
-      showToast('Akun Admin outlet tidak dapat dihapus', 'warning');
+    if (!isManager) {
+      showToast('Hanya Admin atau Owner yang dapat menghapus akun staf', 'warning');
+      return;
+    }
+    if (staf.role === 'admin' || staf.role === 'owner' || staf.id === currentUser?.id) {
+      showToast('Akun Admin/Owner tidak dapat dihapus', 'warning');
       return;
     }
 
@@ -191,26 +185,24 @@ export const StaffManagementView: React.FC = () => {
     }
 
     setSaving(true);
-
-    // 1. Sync Supabase
     try {
-      await supabase.from('profiles').delete().eq('id', staf.id);
-    } catch (e) {
-      console.warn('Supabase delete error:', e);
+      const { error } = await supabase.from('profiles').delete().eq('id', staf.id);
+      if (error) {
+        showToast('Gagal menghapus akun staf: ' + error.message, 'warning');
+        return;
+      }
+      setStaffList((prev) => prev.filter((s) => s.id !== staf.id));
+      setEditingStaff(null);
+      showToast(`Akun staf ${staf.name} berhasil dihapus`, 'success');
+    } finally {
+      setSaving(false);
     }
-
-    // 2. Update state
-    setStaffList((prev) => prev.filter((s) => s.id !== staf.id));
-
-    setSaving(false);
-    setEditingStaff(null);
-    showToast(`Akun staf ${staf.name} berhasil dihapus`, 'success');
   };
 
   const handleOpenEdit = (staf: Row) => {
     setEditingStaff(staf);
     setEditName(staf.name);
-    setEditEmail(staf.email && staf.email !== '-' ? staf.email : staf.id);
+    setEditEmail(staf.email && staf.email !== '-' ? staf.email : '');
     setEditRole(staf.role);
     setEditActive(staf.active);
     setEditPassword('');
@@ -220,16 +212,21 @@ export const StaffManagementView: React.FC = () => {
   const handleSaveEditStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStaff) return;
+    if (!isManager) {
+      showToast('Hanya Admin atau Owner yang dapat mengubah akun staf', 'warning');
+      return;
+    }
     if (!editName.trim()) {
       showToast('Nama staf tidak boleh kosong', 'warning');
       return;
     }
 
-    const isStaffAdmin =
+    const isProtected =
       editingStaff.role === 'admin' ||
+      editingStaff.role === 'owner' ||
       editingStaff.id === currentUser?.id;
-    const finalRole = isStaffAdmin ? 'admin' : editRole;
-    const finalActive = isStaffAdmin ? true : editActive;
+    const finalRole = isProtected ? editingStaff.role : editRole;
+    const finalActive = isProtected ? true : editActive;
 
     const password = editPassword.trim();
     if (password && password.length < 6) {
@@ -238,59 +235,67 @@ export const StaffManagementView: React.FC = () => {
     }
 
     setSaving(true);
-
-    // 1. Sync Supabase profiles table
     try {
-      await supabase
+      const cleanEmail = editEmail.trim().toLowerCase();
+      const { error: profErr } = await supabase
         .from('profiles')
         .update({
           full_name: editName.trim(),
-          email: editEmail.trim(),
+          email: cleanEmail || editingStaff.email,
           role: finalRole,
           is_active: finalActive,
         })
         .eq('id', editingStaff.id);
-    } catch (e) {
-      console.warn('Update profiles error:', e);
-    }
+      if (profErr) {
+        showToast('Gagal memperbarui profil staf: ' + profErr.message, 'warning');
+        return;
+      }
 
-    // 2. Sync Auth User Metadata jika yang diedit adalah akun yang sedang aktif login
-    // Ini krusial agar saat relog (login ulang), metadata auth tidak menimpa kembali nama baru
-    if (
-      editingStaff.id === currentUser?.id ||
-      editingStaff.email?.toLowerCase() === currentUser?.email?.toLowerCase()
-    ) {
-      try {
+      const isSelf =
+        editingStaff.id === currentUser?.id ||
+        (cleanEmail && cleanEmail === currentUser?.email?.toLowerCase());
+
+      if (password) {
+        if (isSelf) {
+          const { error: pwdErr } = await supabase.auth.updateUser({ password });
+          if (pwdErr) {
+            showToast('Gagal mengubah kata sandi: ' + pwdErr.message, 'warning');
+            return;
+          }
+        } else {
+          if (!cleanEmail || !cleanEmail.includes('@')) {
+            showToast('Email staf valid wajib diisi untuk mereset kata sandi.', 'warning');
+            return;
+          }
+          const { error: rpcErr } = await supabase.rpc('create_staff_account', {
+            p_email: cleanEmail,
+            p_password: password,
+            p_name: editName.trim(),
+            p_role: finalRole,
+          });
+          if (rpcErr) {
+            showToast('Gagal memperbarui kata sandi staf: ' + rpcErr.message, 'warning');
+            return;
+          }
+          if (!finalActive) {
+            await supabase.from('profiles').update({ is_active: false }).eq('id', editingStaff.id);
+          }
+        }
+      }
+
+      if (isSelf) {
         await supabase.auth.updateUser({
-          data: {
-            full_name: editName.trim(),
-            role: finalRole,
-          },
+          data: { full_name: editName.trim() },
         });
         updateCurrentUserName(editName.trim());
-      } catch (err) {
-        console.warn('Update auth user metadata error:', err);
       }
+
+      await loadStaff();
+      showToast(`Akun ${editName.trim()} berhasil diperbarui`, 'success');
+      setEditingStaff(null);
+    } finally {
+      setSaving(false);
     }
-
-    // 3. Update state
-    setStaffList((prev) =>
-      prev.map((s) =>
-        s.id === editingStaff.id
-          ? {
-            ...s,
-            name: editName.trim(),
-            email: editEmail.trim(),
-            role: finalRole,
-            active: finalActive,
-          }
-          : s
-      )
-    );
-
-    setSaving(false);
-    showToast(`Akun ${editName} berhasil diperbarui`, 'success');
-    setEditingStaff(null);
   };
 
   return (
@@ -621,9 +626,9 @@ export const StaffManagementView: React.FC = () => {
 
               <div>
                 <label className="block font-semibold text-[#1c1c19] mb-1">Hak Akses (Role)</label>
-                {editingStaff.role === 'admin' || editingStaff.id === currentUser?.id ? (
+                {editingStaff.role === 'admin' || editingStaff.role === 'owner' || editingStaff.id === currentUser?.id ? (
                   <div className="flex items-center px-3 py-2 bg-[#f6f3ee] rounded-lg border border-[#ebe8e3] text-xs text-[#524344] select-none cursor-not-allowed">
-                    <span className="font-semibold text-[#1c1c19]">-</span>
+                    <span className="font-semibold text-[#1c1c19] capitalize">{editingStaff.role}</span>
                   </div>
                 ) : (
                   <select
@@ -640,7 +645,7 @@ export const StaffManagementView: React.FC = () => {
               </div>
 
               {/* Status Akun: hanya ditampilkan untuk staf biasa */}
-              {!(editingStaff.role === 'admin' || editingStaff.id === currentUser?.id) && (
+              {!(editingStaff.role === 'admin' || editingStaff.role === 'owner' || editingStaff.id === currentUser?.id) && (
                 <div>
                   <label className="block font-semibold text-[#1c1c19] mb-1">Status Akun</label>
                   <div className="flex gap-2">
@@ -705,7 +710,7 @@ export const StaffManagementView: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-[#ebe8e3]">
-              {!(editingStaff.role === 'admin' || editingStaff.id === currentUser?.id) ? (
+              {!(editingStaff.role === 'admin' || editingStaff.role === 'owner' || editingStaff.id === currentUser?.id) ? (
                 <button
                   type="button"
                   disabled={saving}

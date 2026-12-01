@@ -171,6 +171,7 @@ export interface TransactionRecord {
 }
 
 export interface KitchenTicketItem {
+  orderItemId?: number;
   name: string;
   quantity: number;
   notes?: string;

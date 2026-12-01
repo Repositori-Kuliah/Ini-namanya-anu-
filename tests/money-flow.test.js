@@ -12,7 +12,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bill, itemsSubtotal, splitFees, subtotalOf } from '../src/lib/domain.ts';
+import {
+  bill,
+  escapeCsvCell,
+  isLiveOrderStatus,
+  itemsSubtotal,
+  padTableNumber,
+  splitFees,
+  subtotalOf,
+  toCsv,
+  validateCashPayment,
+} from '../src/lib/domain.ts';
 
 // --- Aturan dasar yang harus tetap berlaku (LILOS) ---
 
@@ -60,4 +70,42 @@ test('laporan & struk: subtotal sesi dihitung dari item SELURUH sesi', () => {
   assert.equal(sessionItems, 150000);
   assert.notEqual(anchorOnly, sessionItems); // order pertama saja = 100.000 (struk rusak versi lama)
   assert.equal(subtotalOf(bill(sessionItems).total), sessionItems);
+});
+
+test('validateCashPayment(): menolak kurang bayar, 0, dan NaN; hitung kembalian akurat', () => {
+  assert.deepEqual(validateCashPayment(0, 115500), { ok: false, shortfall: 115500 });
+  assert.deepEqual(validateCashPayment(50000, 115500), { ok: false, shortfall: 65500 });
+  assert.deepEqual(validateCashPayment(undefined, 115500), { ok: false, shortfall: 115500 });
+  assert.deepEqual(validateCashPayment(Number.NaN, 115500), { ok: false, shortfall: 115500 });
+  assert.deepEqual(validateCashPayment(120000, 115500), { ok: true, change: 4500 });
+  assert.deepEqual(validateCashPayment(115500, 115500), { ok: true, change: 0 });
+});
+
+test('isLiveOrderStatus(): kecualikan draft, cancelled, pending, dan pending_confirmation', () => {
+  assert.equal(isLiveOrderStatus('draft'), false);
+  assert.equal(isLiveOrderStatus('cancelled'), false);
+  assert.equal(isLiveOrderStatus('pending'), false);
+  assert.equal(isLiveOrderStatus('pending_confirmation'), false);
+  assert.equal(isLiveOrderStatus('submitted'), true);
+  assert.equal(isLiveOrderStatus('preparing'), true);
+  assert.equal(isLiveOrderStatus('ready'), true);
+  assert.equal(isLiveOrderStatus('served'), true);
+});
+
+test('padTableNumber(): meja 00 (takeaway) tidak bertabrakan dengan Meja 01', () => {
+  assert.equal(padTableNumber(0), '00');
+  assert.equal(padTableNumber('0'), '00');
+  assert.equal(padTableNumber(1), '01');
+  assert.equal(padTableNumber(-1), '--');
+  assert.equal(padTableNumber('?'), '--');
+});
+
+test('escapeCsvCell() & toCsv(): aman untuk kode # dan koma/kutip', () => {
+  assert.equal(escapeCsvCell('#DIN-001'), '#DIN-001');
+  assert.equal(escapeCsvCell('Meja 01, VIP'), '"Meja 01, VIP"');
+  assert.equal(escapeCsvCell('=SUM(A1)'), "'=SUM(A1)");
+  const csv = toCsv([
+    { no: '#DIN-001', at: '2026-12-01', table: '01', src: 'Manual', method: 'Tunai', subtotal: 100000, total: 115500 },
+  ]);
+  assert.equal(csv.split('\n').length, 2);
 });

@@ -131,21 +131,28 @@ export const CheckoutView: React.FC = () => {
   useEffect(() => {
     if (currentBill && currentBill.total > 0) {
       setCashTendered(currentBill.total);
+    } else {
+      setCashTendered(0);
     }
   }, [currentBill.id, currentBill.total]);
 
-  const handleExecutePayment = () => {
+  const handleExecutePayment = async () => {
+    if (isProcessing || isUnpaidEmpty || currentBill.status === 'lunas') return;
     if (paymentMethod === 'Tunai' && isChangeNegative) {
       showToast('Nominal uang tunai kurang dari total tagihan!', 'warning');
       return;
     }
 
     setIsProcessing(true);
-    setTimeout(() => {
+    try {
+      const tendered = paymentMethod === 'Tunai' ? cashTendered : currentBill.total;
+      const ok = await settlePayment(currentBill.id, paymentMethod, tendered);
+      if (ok) {
+        handleCloseMobileDetail();
+      }
+    } finally {
       setIsProcessing(false);
-      handleCloseMobileDetail();
-      settlePayment(currentBill.id, paymentMethod, cashTendered);
-    }, 250);
+    }
   };
 
   const handleManualRefresh = () => {

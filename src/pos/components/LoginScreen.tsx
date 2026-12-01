@@ -115,22 +115,22 @@ export const LoginScreen: React.FC = () => {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Input Email atau Username */}
+            {/* Input Email Staf */}
             <div>
               <label htmlFor="email" className="block text-xs font-semibold text-[#1c1c19] mb-1.5">
-                Email atau Username
+                Email Staf
               </label>
               <input
                 id="email"
                 name="email"
-                type="text"
+                type="email"
                 autoComplete="username"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (errorMsg) setErrorMsg('');
                 }}
-                placeholder="Masukkan email atau username"
+                placeholder="nama@rawongusti.com"
                 required
                 className="h-11 w-full rounded-xl border border-[#ebe8e3] bg-white px-3.5 text-xs sm:text-sm text-[#1c1c19] outline-none transition placeholder:text-[#847374] focus:border-[#3d1018] shadow-2xs"
               />

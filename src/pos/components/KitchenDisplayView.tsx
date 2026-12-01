@@ -8,28 +8,27 @@ interface StationSubTicket {
   ticket: KitchenTicket;
   categoryType: 'food' | 'drink';
   stationLabel: string;
-  items: Array<{ name: string; quantity: number; notes?: string }>;
+  items: Array<{ orderItemId?: number; name: string; quantity: number; notes?: string; isDone?: boolean }>;
   actionLabel: string;
 }
 
 export const KitchenDisplayView: React.FC = () => {
-  const { kitchenTickets, completeKitchenTicket, showToast, storeSettings, updateStoreSettings } = useApp();
+  const { kitchenTickets, markKitchenItemsDone, showToast, storeSettings } = useApp();
 
   const [stationFilter, setStationFilter] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      const saved = sessionStorage.getItem('rg_kds_station_filter');
+      const saved = localStorage.getItem('rg_kds_station_filter') || sessionStorage.getItem('rg_kds_station_filter');
       if (saved) return saved;
     }
     return storeSettings.soundStation || 'Semua Bagian';
   });
-  const [completedSubIds, setCompletedSubIds] = useState<Set<string>>(() => new Set());
+  const [completingSubIds, setCompletingSubIds] = useState<Set<string>>(() => new Set());
 
   const handleStationChange = (newStation: string) => {
     setStationFilter(newStation);
     if (typeof window !== 'undefined') {
-      sessionStorage.setItem('rg_kds_station_filter', newStation);
+      localStorage.setItem('rg_kds_station_filter', newStation);
     }
-    updateStoreSettings({ soundStation: newStation });
   };
 
   // Pengaturan suara bel dapur independen per-perangkat (tersimpan di localStorage perangkat masing-masing)
@@ -78,6 +77,9 @@ export const KitchenDisplayView: React.FC = () => {
       gain.connect(audioCtx.destination);
       osc.start();
       osc.stop(audioCtx.currentTime + 0.4);
+      osc.onended = () => {
+        audioCtx.close().catch(() => {});
+      };
     } catch {
       /* AudioContext fallback */
     }
@@ -85,8 +87,8 @@ export const KitchenDisplayView: React.FC = () => {
 
   // Memisahkan tiket menjadi kartu tersendiri per stasiun (Dapur Makanan vs Bar Minuman)
   const allSubTickets: StationSubTicket[] = kitchenTickets.flatMap((ticket) => {
-    const foodItems = ticket.items.filter((item) => !item.isDrink);
-    const drinkItems = ticket.items.filter((item) => item.isDrink);
+    const foodItems = ticket.items.filter((item) => !item.isDrink && !item.isDone);
+    const drinkItems = ticket.items.filter((item) => item.isDrink && !item.isDone);
     const result: StationSubTicket[] = [];
 
     const allowFood = stationFilter !== 'Bar Minuman';
@@ -120,7 +122,7 @@ export const KitchenDisplayView: React.FC = () => {
   });
 
   const activeSubTickets = allSubTickets.filter(
-    (sub) => sub.ticket.status !== 'served' && !completedSubIds.has(sub.subId)
+    (sub) => sub.ticket.status !== 'served'
   );
 
   // Pantau pesanan baru khusus untuk stasiun yang sedang aktif
@@ -154,29 +156,37 @@ export const KitchenDisplayView: React.FC = () => {
     seenTicketIdsRef.current = currentTicketIds;
   }, [kitchenTickets, stationFilter, soundEnabled]);
 
-  const handleCompleteSub = (sub: StationSubTicket) => {
+  const handleCompleteSub = async (sub: StationSubTicket) => {
+    if (completingSubIds.has(sub.subId)) return;
     playKitchenChime();
 
-    const nextCompleted = new Set(completedSubIds);
-    nextCompleted.add(sub.subId);
-    setCompletedSubIds(nextCompleted);
+    setCompletingSubIds((prev) => new Set(prev).add(sub.subId));
+    try {
+      const itemIds = sub.items
+        .map((i) => i.orderItemId)
+        .filter((id): id is number => typeof id === 'number' && id > 0);
+      const ok = await markKitchenItemsDone(Number(sub.orderId), itemIds);
+      if (!ok) return;
 
-    // Cek apakah pasangan itemnya (makanan atau minuman) juga sudah selesai
-    const siblingId = sub.categoryType === 'food' ? `${sub.orderId}-drink` : `${sub.orderId}-food`;
-    const hasSiblingItem = sub.categoryType === 'food'
-      ? sub.ticket.items.some((i) => i.isDrink)
-      : sub.ticket.items.some((i) => !i.isDrink);
+      const hasPendingSibling =
+        sub.categoryType === 'food'
+          ? sub.ticket.items.some((i) => i.isDrink && !i.isDone)
+          : sub.ticket.items.some((i) => !i.isDrink && !i.isDone);
 
-    const isSiblingComplete = !hasSiblingItem || nextCompleted.has(siblingId);
-
-    if (isSiblingComplete) {
-      completeKitchenTicket(sub.orderId);
-      showToast(`${sub.ticket.tableNumber}: Seluruh pesanan telah selesai`, 'success');
-    } else {
-      showToast(
-        `${sub.ticket.tableNumber}: ${sub.categoryType === 'food' ? 'Makanan selesai dimasak' : 'Minuman selesai diseduh'}`,
-        'info'
-      );
+      if (!hasPendingSibling) {
+        showToast(`${sub.ticket.tableNumber}: Seluruh pesanan telah selesai`, 'success');
+      } else {
+        showToast(
+          `${sub.ticket.tableNumber}: ${sub.categoryType === 'food' ? 'Makanan selesai dimasak' : 'Minuman selesai diseduh'}`,
+          'info'
+        );
+      }
+    } finally {
+      setCompletingSubIds((prev) => {
+        const next = new Set(prev);
+        next.delete(sub.subId);
+        return next;
+      });
     }
   };
 
@@ -253,8 +263,9 @@ export const KitchenDisplayView: React.FC = () => {
         <div className="pt-3 border-t border-[#ebe8e3] mt-2">
           <button
             type="button"
+            disabled={completingSubIds.has(sub.subId)}
             onClick={() => handleCompleteSub(sub)}
-            className="w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-[0.99] bg-[#3d1018] hover:bg-[#58252c]"
+            className="w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-[0.99] bg-[#3d1018] hover:bg-[#58252c] disabled:opacity-60"
           >
             <span>{sub.actionLabel}</span>
           </button>
