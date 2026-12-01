@@ -300,13 +300,13 @@ const KelolaMenuViewInner: React.FC = () => {
                               {item.name}
                             </span>
                             {!item.isAvailable && (
-                              <span className="px-1.5 py-0.2 rounded bg-[#ffdadc] text-[#ba1a1a] text-[10px] font-bold shrink-0">
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#ffdadc] text-[#ba1a1a] text-[10px] font-bold leading-none shrink-0">
                                 Habis
                               </span>
                             )}
                             {Boolean(item.isRecommended || item.isFavorite) && (
-                              <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0 flex items-center gap-0.5">
-                                <span className="material-symbols-outlined text-[11px] text-amber-600">star</span>
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#f6efe6] border border-[#e7d7c3] text-[#994703] text-[10px] font-bold leading-none shrink-0">
+                                <span className="material-symbols-outlined text-[11px] leading-none text-[#994703]">star</span>
                                 <span>Favorit</span>
                               </span>
                             )}
@@ -343,13 +343,13 @@ const KelolaMenuViewInner: React.FC = () => {
                           {item.name}
                         </span>
                         {!item.isAvailable && (
-                          <span className="px-1.5 py-0.2 rounded bg-[#ffdadc] text-[#ba1a1a] text-[10px] font-bold shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#ffdadc] text-[#ba1a1a] text-[10px] font-bold leading-none shrink-0">
                             Habis
                           </span>
                         )}
                         {Boolean(item.isRecommended || item.isFavorite) && (
-                          <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0 flex items-center gap-0.5">
-                            <span className="material-symbols-outlined text-[11px] text-amber-600">star</span>
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#f6efe6] border border-[#e7d7c3] text-[#994703] text-[10px] font-bold leading-none shrink-0">
+                            <span className="material-symbols-outlined text-[11px] leading-none text-[#994703]">star</span>
                             <span>Favorit</span>
                           </span>
                         )}

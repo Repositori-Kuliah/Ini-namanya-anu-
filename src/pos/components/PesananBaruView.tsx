@@ -602,8 +602,8 @@ export const PesananBaruView: React.FC = () => {
                           {item.name}
                         </span>
                         {Boolean(item.isFavorite || item.isRecommended) && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                            <span className="material-symbols-outlined text-[11px] text-amber-600">star</span>
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#f6efe6] border border-[#e7d7c3] text-[#994703] text-[10px] font-bold leading-none shrink-0">
+                            <span className="material-symbols-outlined text-[11px] leading-none text-[#994703]">star</span>
                             <span>Favorit</span>
                           </span>
                         )}
