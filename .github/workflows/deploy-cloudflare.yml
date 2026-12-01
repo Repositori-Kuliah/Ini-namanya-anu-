@@ -1,0 +1,55 @@
+name: Deploy Rawon Gusti to Cloudflare
+
+on:
+  push:
+    branches:
+      - before-prod
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Validate Environment & Secrets
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [[ "$SUPABASE_URL" =~ ^https://[a-z0-9]+\.supabase\.co$ ]] || { echo "::error::NEXT_PUBLIC_SUPABASE_URL kosong atau formatnya salah"; exit 1; }
+          [[ -n "$SUPABASE_KEY" ]] || { echo "::error::NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY kosong"; exit 1; }
+          [[ -n "$CF_TOKEN" ]] || { echo "::error::CLOUDFLARE_API_TOKEN kosong"; exit 1; }
+          [[ -n "$CF_ACCOUNT" ]] || { echo "::error::CLOUDFLARE_ACCOUNT_ID kosong"; exit 1; }
+
+      - name: Run Tests
+        run: npm test
+
+      - name: Build Static Export
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_BASE_PATH: ''
+        run: |
+          npm run build
+          test -f out/index.html
+
+      - name: Deploy to Cloudflare Workers Static Assets
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

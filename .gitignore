@@ -3,6 +3,7 @@ dist
 out
 supabase/
 .next
+.wrangler
 .env
 .env.local
 antigravity-skills
