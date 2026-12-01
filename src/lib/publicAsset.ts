@@ -1,6 +1,4 @@
-const basePath =
-  process.env.NEXT_PUBLIC_BASE_PATH ||
-  (process.env.NODE_ENV === 'production' ? '/Ini-namanya-anu-' : '');
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
 /**
  * Resolve a file served from /public against the configured application base

@@ -1,5 +1,4 @@
-const isProd = process.env.NODE_ENV === 'production';
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH || (isProd ? '/Ini-namanya-anu-' : '');
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -7,7 +6,7 @@ const nextConfig = {
   devIndicators: false,
   output: 'export',
   trailingSlash: true,
-  basePath,
+  basePath: basePath || undefined,
   images: {
     unoptimized: true,
   },
