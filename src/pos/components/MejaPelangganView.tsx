@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { TableItem, OrderItemSummary } from '../types';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
@@ -30,9 +30,25 @@ const MejaPelangganViewInner: React.FC = () => {
   const [itemToDelete, setItemToDelete] = useState<OrderItemSummary | null>(null);
   const [deleteQty, setDeleteQty] = useState<number>(1);
   const [isCancelTableModalOpen, setIsCancelTableModalOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  const isDesktopViewport = () =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 64rem)').matches;
 
   // Kunci scroll halaman belakang saat modal detail meja / konfirmasi terbuka
-  useLockBodyScroll(mobileDrawerOpen || Boolean(itemToDelete) || isCancelTableModalOpen);
+  useLockBodyScroll((mobileDrawerOpen && !isDesktop) || Boolean(itemToDelete) || isCancelTableModalOpen);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 64rem)');
+    setIsDesktop(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => {
+      setIsDesktop(e.matches);
+      if (e.matches) setMobileDrawerOpen(false);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Filtered tables (Hanya 3 status: Semua Meja, Terisi, Tersedia)
   // Kecualikan Meja 00 (Takeaway) dari grid meja makan fisik di restoran
@@ -60,7 +76,9 @@ const MejaPelangganViewInner: React.FC = () => {
 
   const handleSelectTable = (table: TableItem) => {
     setSelectedTableId(table.number);
-    setMobileDrawerOpen(true);
+    if (!isDesktopViewport()) {
+      setMobileDrawerOpen(true);
+    }
   };
 
   const handleBukaPesanan = (tableNumber: string) => {

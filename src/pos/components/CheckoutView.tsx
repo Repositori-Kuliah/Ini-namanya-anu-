@@ -23,9 +23,10 @@ export const CheckoutView: React.FC = () => {
   const [queueTab, setQueueTab] = useState<'unpaid' | 'history'>('unpaid');
   const [selectedHistoryBill, setSelectedHistoryBill] = useState<BillItem | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
 
-  // Kunci scroll halaman belakang saat modal detail checkout terbuka di mobile
-  useLockBodyScroll(mobileDetailOpen);
+  // Kunci scroll halaman belakang hanya saat modal detail checkout terbuka di mobile (< lg)
+  useLockBodyScroll(mobileDetailOpen && !isDesktop);
 
   const [paymentMethod, setPaymentMethod] = useState<'Tunai' | 'QRIS' | 'Kartu Debit'>('Tunai');
   const [cashTendered, setCashTendered] = useState<number>(0);
@@ -40,12 +41,31 @@ export const CheckoutView: React.FC = () => {
     setSelectedHistoryBill(null);
   };
 
+  // Helper breakpoint sesuai Tailwind lg: (64rem = 1024px)
+  const isDesktopViewport = () =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 64rem)').matches;
+
   // Buka detail tagihan di mobile hanya saat pertama kali dibuka dari halaman lain (seperti tombol Bayar di Meja)
   useEffect(() => {
-    if (selectedBillId && bills.some((b) => b.id === selectedBillId)) {
+    if (typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
+    if (!isDesktopViewport() && selectedBillId && bills.some((b) => b.id === selectedBillId)) {
       setMobileDetailOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 64rem)');
+    setIsDesktop(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => {
+      setIsDesktop(e.matches);
+      if (e.matches) setMobileDetailOpen(false);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
 
   // Bersihkan selectedBillId saat unmount agar saat kembali ke Checkout tidak otomatis membuka modal lama
@@ -181,7 +201,7 @@ export const CheckoutView: React.FC = () => {
            ========================================================================= */}
         <section
           aria-label="Daftar Antrean Tagihan"
-          className="lg:col-span-5 flex flex-col gap-3"
+          className="lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20"
         >
           {/* Filter & Search Header (Sticky di Mobile: Hide on Scroll Down, Show on Scroll Up; Normal Static di Desktop) */}
           <div className={`flex flex-col gap-2.5 bg-white/95 backdrop-blur-md p-2.5 rounded-xl border border-[#ebe8e3] sticky top-16 lg:static z-20 shadow-xs transition-all duration-200 ease-out ${
@@ -279,7 +299,7 @@ export const CheckoutView: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setSelectedBillId(bill.id);
-                        setMobileDetailOpen(true);
+                        if (!isDesktopViewport()) setMobileDetailOpen(true);
                       }}
                       className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                         isSelected
@@ -353,7 +373,7 @@ export const CheckoutView: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setSelectedHistoryBill(bill);
-                      setMobileDetailOpen(true);
+                      if (!isDesktopViewport()) setMobileDetailOpen(true);
                     }}
                     className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                       isSelected
@@ -413,7 +433,7 @@ export const CheckoutView: React.FC = () => {
         {!showEmptyState && (
           <section
             aria-label="Detail Pembayaran Tagihan Terpilih"
-            className="hidden lg:flex lg:col-span-7 bg-white rounded-xl border border-[#ebe8e3] p-4 sm:p-5 flex-col gap-4 lg:sticky lg:top-20"
+            className="hidden lg:flex lg:col-span-7 bg-white rounded-xl border border-[#ebe8e3] p-4 sm:p-5 flex-col gap-4"
           >
             {/* Header Rincian Tagihan Terpilih */}
             <div className="pb-3 border-b border-[#ebe8e3] flex items-center justify-between shrink-0">
@@ -653,9 +673,9 @@ export const CheckoutView: React.FC = () => {
             aria-modal="true"
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs lg:hidden animate-in fade-in duration-150"
           >
-            <div className="bg-white rounded-2xl shadow-2xl p-4 sm:p-5 border border-[#ebe8e3] max-w-lg w-full max-h-[92vh] overflow-y-auto overscroll-contain flex flex-col gap-4 animate-in zoom-in-95 duration-150">
-              {/* Header Rincian Tagihan Terpilih */}
-              <div className="pb-3 border-b border-[#ebe8e3] flex items-center justify-between shrink-0">
+            <div className="bg-white rounded-2xl shadow-2xl border border-[#ebe8e3] max-w-lg w-full max-h-[92vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-150">
+              {/* Header Rincian Tagihan Terpilih (Selalu tampil saat scroll) */}
+              <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-[#ebe8e3] flex items-center justify-between shrink-0 bg-white">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-lg font-bold text-[#1c1c19]">
                     {currentBill.billNumber}
@@ -671,6 +691,7 @@ export const CheckoutView: React.FC = () => {
                 </button>
               </div>
 
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 flex flex-col gap-4">
               {/* Rincian Menu Yang Dipesan (Tabel Ringkas) */}
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#524344] block mb-2">
@@ -887,6 +908,7 @@ export const CheckoutView: React.FC = () => {
                   </div>
                 </div>
               )}
+              </div>
             </div>
           </div>
         )}
