@@ -10,6 +10,7 @@ import {
   isLiveOrderStatus,
   itemsSubtotal,
   padTableNumber,
+  sanitizeImageUrl,
   splitFees,
   subtotalOf,
   today,
@@ -85,8 +86,8 @@ interface AppContextType {
 
   menuItems: MenuItem[];
   menuCategories: string[];
-  updateMenuItem: (item: MenuItem) => void;
-  addMenuItem: (item: MenuItem) => void;
+  updateMenuItem: (item: MenuItem) => Promise<boolean>;
+  addMenuItem: (item: MenuItem) => Promise<boolean>;
   toggleMenuItemAvailability: (itemId: number | string) => Promise<void>;
 
   rawIngredients: RawIngredient[];
@@ -751,6 +752,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentUser((prev) => ({ ...prev, name }));
   };
 
+  // Enforser batas sesi 24 jam saat tab dibiarkan terbuka terus
+  useEffect(() => {
+    if (!isLoggedIn || typeof window === 'undefined') return;
+    const MAX_SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
+    const checkExpiry = () => {
+      try {
+        const loginTime = localStorage.getItem('pos.session_login_time');
+        if (loginTime && Date.now() - Number(loginTime) > MAX_SESSION_DURATION_MS) {
+          showToastRef.current('Sesi 24 jam berakhir. Silakan masuk kembali.', 'warning');
+          void logout();
+        }
+      } catch {}
+    };
+    const timer = setInterval(checkExpiry, 60000);
+    const onVisibility = () => {
+      if (!document.hidden) checkExpiry();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isLoggedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Status koneksi jaringan
   useEffect(() => {
     const handleOnline = () => {
@@ -829,7 +854,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return {
       id: String(p.product_id), dbId: p.product_id, code: p.product_code, name: p.name,
       category: p.categories?.name ?? '-', price: Number(p.price), description: p.description || '',
-      image: p.image_url || placeholderImage(p.name), isAvailable: p.is_available,
+      image: sanitizeImageUrl(p.image_url) || placeholderImage(p.name), isAvailable: p.is_available,
       isFavorite: isFav, isRecommended: isFav, isSignature: p.is_signature, portionsSold: 0,
     };
   }), [products]);
@@ -1237,19 +1262,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = tables.find((t) => t.number === String(tableNumberOrSessionId) || t.sessionId === Number(tableNumberOrSessionId));
     const targetSessionId = target?.sessionId || (typeof tableNumberOrSessionId === 'number' ? tableNumberOrSessionId : undefined);
     if (targetSessionId) {
-      const nowIso = new Date().toISOString();
-      const validUid = currentUser?.id && currentUser.id.length === 36 ? currentUser.id : null;
-      const { error } = await supabase.from('table_sessions').update({ closed_at: nowIso }).eq('session_id', targetSessionId);
-      if (error) {
-        showToast('Gagal mengosongkan meja: ' + error.message, 'warning');
+      const { data, error } = await supabase.rpc('pos_void_table_session', {
+        p_session_id: targetSessionId,
+        p_cancel_orders: false,
+      });
+      if (error || data?.error) {
+        showToast('Gagal mengosongkan meja: ' + (error?.message || data?.error), 'warning');
         return;
-      }
-      if (target?.dbId) {
-        await supabase
-          .from('service_requests')
-          .update({ status: 'done', resolved_at: nowIso, resolved_by: validUid })
-          .eq('table_id', target.dbId)
-          .eq('status', 'pending');
       }
       setSessions((prev) => prev.filter((s) => s.session_id !== targetSessionId));
     }
@@ -1261,26 +1280,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const targetSessionId = target?.sessionId || (typeof tableNumberOrSessionId === 'number' ? tableNumberOrSessionId : undefined);
 
     if (targetSessionId) {
-      const nowIso = new Date().toISOString();
-      const validUid = currentUser?.id && currentUser.id.length === 36 ? currentUser.id : null;
-      const [ordRes, sessRes] = await Promise.all([
-        supabase
-          .from('orders')
-          .update({ order_status: 'cancelled' })
-          .eq('session_id', targetSessionId)
-          .in('order_status', ['draft', 'submitted', 'preparing', 'ready']),
-        supabase.from('table_sessions').update({ closed_at: nowIso }).eq('session_id', targetSessionId),
-      ]);
-      if (ordRes.error || sessRes.error) {
-        showToast('Gagal membatalkan pesanan meja: ' + (ordRes.error?.message || sessRes.error?.message), 'warning');
+      const { data, error } = await supabase.rpc('pos_void_table_session', {
+        p_session_id: targetSessionId,
+        p_cancel_orders: true,
+      });
+      if (error || data?.error) {
+        showToast('Gagal membatalkan pesanan meja: ' + (error?.message || data?.error), 'warning');
         return;
-      }
-      if (target?.dbId) {
-        await supabase
-          .from('service_requests')
-          .update({ status: 'done', resolved_at: nowIso, resolved_by: validUid })
-          .eq('table_id', target.dbId)
-          .eq('status', 'pending');
       }
       setSessions((prev) => prev.filter((s) => s.session_id !== targetSessionId));
     }
@@ -1309,28 +1315,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cancelQty = Math.max(1, Math.min(item.quantity, qtyToVoid ?? item.quantity));
 
     try {
-      const remainingQty = item.quantity - cancelQty;
-      const res =
-        remainingQty > 0
-          ? await supabase.from('order_items').update({ quantity: remainingQty }).eq('order_item_id', item.orderItemId)
-          : await supabase.from('order_items').delete().eq('order_item_id', item.orderItemId);
-      if (res.error) {
-        showToast('Gagal menghapus item di database: ' + res.error.message, 'warning');
+      const { data, error } = await supabase.rpc('pos_void_order_item', {
+        p_order_item_id: Number(item.orderItemId),
+        p_qty_to_void: cancelQty,
+      });
+      if (error || data?.error) {
+        showToast('Gagal menghapus item di database: ' + (error?.message || data?.error), 'warning');
         return;
-      }
-      if (item.orderId) {
-        const { data: remItems } = await supabase
-          .from('order_items')
-          .select('unit_price, quantity')
-          .eq('order_id', item.orderId);
-        if (!remItems || remItems.length === 0) {
-          await supabase.from('orders').update({ order_status: 'cancelled', total: 0 }).eq('order_id', item.orderId);
-        } else {
-          await supabase
-            .from('orders')
-            .update({ total: bill(itemsSubtotal(remItems), billOpts).total })
-            .eq('order_id', item.orderId);
-        }
       }
       await refreshDynamic();
     } catch (e: any) {
@@ -1370,155 +1361,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const isTakeaway = orderType === 'takeaway';
 
     const tbl = tables.find((t) => t.number === orderTableNumber);
-    if (!isTakeaway && !tbl) {
+    if (!isTakeaway && !tbl?.dbId) {
       showToast('Pilih meja terlebih dahulu untuk santap di tempat', 'warning');
       return false;
     }
 
-    const { total } = bill(
-      cartItems.reduce((acc, c) => acc + c.menuItem.price * c.quantity, 0),
-      billOpts,
-    );
-
     const queueLabel = takeawayNextQueue;
-    const targetCustomerName = orderCustomerName.trim() || (isTakeaway ? 'Pelanggan Bungkus' : 'Tamu');
     const formattedTableLabel = isTakeaway
       ? queueLabel
       : (orderSecondaryTables.length > 0 ? `${orderTableNumber} (+ Meja ${orderSecondaryTables.join(', ')})` : orderTableNumber);
 
-    const finalKitchenNote = kitchenGeneralNote.trim();
-
-    // 1. Dapatkan atau buat sesi aktif di database Supabase
-    let activeSessionId: number | null = null;
-
-    if (isTakeaway) {
-      // Meja Takeaway di Supabase adalah table_id 14 (table_number 0)
-      const takeawayTable = rawTables.find((t) => t.table_number === 0 || t.area?.toLowerCase().includes('takeaway'));
-      const takeawayTableId = takeawayTable ? takeawayTable.table_id : 14;
-
-      const { data: newSess, error: sessErr } = await supabase
-        .from('table_sessions')
-        .insert({
-          table_id: takeawayTableId,
-          guest_count: 1,
-          customer_name: targetCustomerName,
-          is_takeaway: true,
-          takeaway_queue: queueLabel,
-        })
-        .select('session_id')
-        .single();
-
-      if (sessErr || !newSess) {
-        showToast('Gagal membuat sesi pesanan di Supabase: ' + (sessErr?.message || 'Error'), 'warning');
-        return false;
-      }
-      activeSessionId = newSess.session_id;
-    } else if (tbl?.dbId) {
-      // Cari sesi terbuka di meja ini
-      const { data: openSess } = await supabase
-        .from('table_sessions')
-        .select('session_id')
-        .eq('table_id', tbl.dbId)
-        .is('closed_at', null)
-        .maybeSingle();
-
-      if (openSess) {
-        activeSessionId = openSess.session_id;
-        if (orderCustomerName.trim()) {
-          await supabase.from('table_sessions').update({ customer_name: orderCustomerName.trim() }).eq('session_id', openSess.session_id);
-        }
-      } else {
-        const { data: newSess, error: sessErr } = await supabase
-          .from('table_sessions')
-          .insert({
-            table_id: tbl.dbId,
-            guest_count: orderGuestCount || 1,
-            customer_name: targetCustomerName,
-            is_takeaway: false,
-          })
-          .select('session_id')
-          .single();
-
-        if (sessErr || !newSess) {
-          showToast('Gagal membuat sesi meja di Supabase: ' + (sessErr?.message || 'Error'), 'warning');
-          return false;
-        }
-        activeSessionId = newSess.session_id;
-      }
-    }
-
-    if (!activeSessionId) {
-      showToast('Gagal memvalidasi sesi meja di database', 'warning');
-      return false;
-    }
-
-    // 2. Buat Order di tabel `orders` Supabase (order_source: 'staff')
-    const now = new Date();
-    const yy = String(now.getFullYear()).slice(-2);
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const dateCode = `${yy}${mm}${dd}`;
-    const seq = String(activeSessionId).slice(-3).padStart(3, '0');
-    const baseOrderNumber = isTakeaway ? `TA-${dateCode}-${seq}` : `DIN-${dateCode}-${seq}`;
-
-    // Cek jumlah pesanan yang sudah ada di sesi ini untuk penomoran pesan tambahan unik
-    const { count: existingOrdersCount } = await supabase
-      .from('orders')
-      .select('order_id', { count: 'exact', head: true })
-      .eq('session_id', activeSessionId);
-
-    let orderNumber = baseOrderNumber;
-    if (existingOrdersCount && existingOrdersCount > 0) {
-      orderNumber = `${baseOrderNumber}-${existingOrdersCount + 1}`;
-    }
-
-    const { data: duplicateCheck } = await supabase
-      .from('orders')
-      .select('order_id')
-      .eq('order_number', orderNumber)
-      .maybeSingle();
-
-    if (duplicateCheck) {
-      const randSuffix = Math.floor(10 + Math.random() * 90);
-      orderNumber = `${orderNumber}-${randSuffix}`;
-    }
-
-    const { data: createdOrder, error: ordErr } = await supabase
-      .from('orders')
-      .insert({
-        session_id: activeSessionId,
-        order_number: orderNumber,
-        order_source: 'staff',
-        order_status: draft ? 'draft' : 'submitted',
-        total,
-        note: finalKitchenNote || (isTakeaway ? '[BAWA PULANG]' : null),
-        created_by: currentUser?.id && currentUser.id.length === 36 ? currentUser.id : null,
-      })
-      .select('order_id, order_number')
-      .single();
-
-    if (ordErr || !createdOrder) {
-      showToast('Gagal menyimpan pesanan di Supabase: ' + (ordErr?.message || 'Error'), 'warning');
-      return false;
-    }
-
-    // 3. Masukkan item pesanan ke tabel `order_items` Supabase
     const itemsPayload = cartItems.map((c) => ({
-      order_id: createdOrder.order_id,
       product_id: c.menuItem.dbId || Number(c.menuItem.id),
-      product_name: c.menuItem.name,
-      unit_price: c.menuItem.price,
       quantity: c.quantity,
       note: c.notes || null,
     }));
 
-    if (itemsPayload.length > 0) {
-      const { error: itemsErr } = await supabase.from('order_items').insert(itemsPayload);
-      if (itemsErr) {
-        await supabase.from('orders').delete().eq('order_id', createdOrder.order_id);
-        showToast('Gagal menyimpan rincian menu: ' + itemsErr.message, 'warning');
-        return false;
-      }
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc('pos_submit_order', {
+      p_table_id: isTakeaway ? null : tbl!.dbId!,
+      p_is_takeaway: isTakeaway,
+      p_takeaway_queue: isTakeaway ? queueLabel : null,
+      p_guests: orderGuestCount || 1,
+      p_customer: orderCustomerName.trim() || null,
+      p_items: itemsPayload,
+      p_note: kitchenGeneralNote.trim() || null,
+      p_draft: draft,
+    });
+
+    if (rpcErr || rpcRes?.error) {
+      const msg = rpcErr?.message || rpcRes?.error || 'Error';
+      showToast('Gagal menyimpan pesanan di Supabase: ' + msg, 'warning');
+      return false;
     }
 
     if (!draft) {
@@ -1580,61 +1453,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     settlingBillsRef.current.add(billId);
     try {
-      const nowIso = new Date().toISOString();
-      const validUid = currentUser?.id && currentUser.id.length === 36 ? currentUser.id : null;
       const dbMethod = METHOD_TO_DB[method as PayMethod] || 'cash';
-      const yy = String(new Date().getFullYear()).slice(-2);
-      const mm = String(new Date().getMonth() + 1).padStart(2, '0');
-      const dd = String(new Date().getDate()).padStart(2, '0');
-      const seq = String(validOrder.order_id).slice(-4).padStart(4, '0');
-      const trxCode = `TRX-${yy}${mm}${dd}-${seq}`;
-
-      const { error: payErr } = await supabase.from('payments').insert({
-        transaction_code: trxCode,
-        order_id: validOrder.order_id,
-        method: dbMethod,
-        amount: target.total,
-        cash_received: tendered,
-        change_amount: change,
-        status: 'paid',
-        paid_at: nowIso,
-        confirmed_by: validUid,
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('pos_settle_session', {
+        p_session_id: target.sessionId,
+        p_method: dbMethod,
+        p_received: method === 'Tunai' ? tendered : null,
       });
-      if (payErr) {
-        showToast('Gagal mencatat pembayaran di database: ' + payErr.message, 'warning');
+
+      if (rpcErr || rpcRes?.error) {
+        showToast('Gagal mencatat pembayaran di database: ' + (rpcErr?.message || rpcRes?.error), 'warning');
         return false;
       }
 
-      // 2. Tandai pesanan aktif sebagai served, tutup sesi, dan selesaikan service_requests meja
-      if (target.sessionId) {
-        const [ordRes, sessRes, reqRes] = await Promise.all([
-          supabase
-            .from('orders')
-            .update({ order_status: 'served', served_at: nowIso })
-            .eq('session_id', target.sessionId)
-            .in('order_status', ['submitted', 'preparing', 'ready']),
-          supabase
-            .from('table_sessions')
-            .update({ closed_at: nowIso })
-            .eq('session_id', target.sessionId)
-            .is('closed_at', null),
-          sessObj?.table_id
-            ? supabase
-                .from('service_requests')
-                .update({ status: 'done', resolved_at: nowIso, resolved_by: validUid })
-                .eq('table_id', sessObj.table_id)
-                .eq('status', 'pending')
-            : Promise.resolve({ error: null }),
-        ]);
-        if (ordRes.error || sessRes.error || reqRes.error) {
-          showToast('Pembayaran tercatat, tetapi gagal menutup sesi meja. Segarkan halaman.', 'error');
-        }
-      }
+      const settledTotal = Number(rpcRes?.total ?? target.total);
+      const settledReceived = Number(rpcRes?.received ?? tendered);
+      const settledChange = Number(rpcRes?.change ?? change);
 
       // Hitung porsi tunai untuk update laci kasir
       let cashAdded = 0;
       if (method === 'Tunai') {
-        cashAdded = target.total;
+        cashAdded = settledTotal;
       } else if (method === 'Split Payment' && splitDetail) {
         if (splitDetail.method1 === 'Tunai') cashAdded += splitDetail.amount1;
         if (splitDetail.method2 === 'Tunai') cashAdded += splitDetail.amount2;
@@ -1653,13 +1491,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const paidBill: BillItem = {
         ...target,
+        total: settledTotal,
         status: 'lunas',
         isAllServed: true,
         unservedCount: 0,
         paymentMethod: method === 'Split Payment' ? 'split' : method === 'Tunai' ? 'tunai' : method === 'QRIS' ? 'qris' : 'debit',
         splitDetail,
-        cashTendered: tendered,
-        changeAmount: change,
+        cashTendered: settledReceived,
+        changeAmount: settledChange,
         paidAtTime: `${new Date().toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':')} WIB`,
       };
 
@@ -1811,13 +1650,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       image_url: i.image && !isPlaceholder(i.image) ? i.image : null,
     };
   };
-  const updateMenuItem = async (item: MenuItem) => {
-    await run(supabase.from('products').update({ ...(await productPayload(item)), updated_at: new Date().toISOString() }).eq('product_id', item.dbId),
+  const updateMenuItem = async (item: MenuItem): Promise<boolean> => {
+    return await run(supabase.from('products').update({ ...(await productPayload(item)), updated_at: new Date().toISOString() }).eq('product_id', item.dbId),
       `Menu ${item.name} diperbarui`);
   };
-  const addMenuItem = async (item: MenuItem) => {
+  const addMenuItem = async (item: MenuItem): Promise<boolean> => {
     const code = item.code && !/^RG-\d+$/.test(item.code) ? item.code : 'P' + Date.now().toString().slice(-6);
-    await run(supabase.from('products').insert({ ...(await productPayload(item)), product_code: code }), `Menu baru ${item.name} berhasil ditambahkan!`);
+    return await run(supabase.from('products').insert({ ...(await productPayload(item)), product_code: code }), `Menu baru ${item.name} berhasil ditambahkan!`);
   };
   const toggleMenuItemAvailability = async (itemId: number | string) => {
     const idNum = Number(itemId);

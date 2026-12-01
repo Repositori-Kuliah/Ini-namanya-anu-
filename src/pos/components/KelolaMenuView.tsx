@@ -5,6 +5,7 @@ import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import { publicAsset } from '../../lib/publicAsset';
 import { useScrollDirection } from '../../lib/useScrollDirection';
 import { sanitizeImageUrl } from '../../lib/domain';
+import { isPlaceholder } from '../../lib/placeholder';
 
 const KelolaMenuViewInner: React.FC = () => {
   const {
@@ -109,12 +110,12 @@ const KelolaMenuViewInner: React.FC = () => {
     setEditCategory(item.category);
     setEditPrice(item.price.toString());
     setEditDescription(item.description || '');
-    setEditImage(item.image || '');
+    setEditImage(item.image && !isPlaceholder(item.image) ? item.image : '');
     setEditIsRecommended(Boolean(item.isRecommended || item.isFavorite));
     setEditIsAvailable(item.isAvailable !== false);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
     const priceNum = parseInt(editPrice.replace(/[^0-9]/g, ''), 10);
@@ -134,31 +135,28 @@ const KelolaMenuViewInner: React.FC = () => {
       category: editCategory,
       price: priceNum,
       description: editDescription.trim(),
-      image: safeEditImage || sanitizeImageUrl(editingItem.image) || publicAsset('logo-rawon.png'),
+      image: safeEditImage || publicAsset('logo-rawon.png'),
       isRecommended: editIsRecommended,
       isFavorite: editIsRecommended,
       isAvailable: editIsAvailable,
     };
 
-    updateMenuItem(updated);
-    setEditingItem(null);
-    showToast(`Menu "${updated.name}" berhasil diperbarui`, 'success');
-  };
-
-  const handleToggleAvailability = (item: MenuItem) => {
-    const updated: MenuItem = { ...item, isAvailable: !item.isAvailable };
-    updateMenuItem(updated);
-    showToast(`Status "${item.name}" diubah jadi ${updated.isAvailable ? 'Tersedia' : 'Habis'}`, 'info');
-  };
-
-  const handleDeleteMenu = async (item: MenuItem) => {
-    const ok = await deleteMenuItem(item.dbId || item.id);
+    const ok = await updateMenuItem(updated);
     if (ok) {
-      showToast(`Menu "${item.name}" berhasil dihapus`, 'success');
+      setEditingItem(null);
     }
   };
 
-  const handleCreateMenu = (e: React.FormEvent) => {
+  const handleToggleAvailability = async (item: MenuItem) => {
+    const updated: MenuItem = { ...item, isAvailable: !item.isAvailable };
+    await updateMenuItem(updated);
+  };
+
+  const handleDeleteMenu = async (item: MenuItem) => {
+    await deleteMenuItem(item.dbId || item.id);
+  };
+
+  const handleCreateMenu = async (e: React.FormEvent) => {
     e.preventDefault();
     const priceNum = parseInt(newPrice.replace(/[^0-9]/g, ''), 10);
     if (!newName.trim() || isNaN(priceNum) || priceNum < 0) {
@@ -185,14 +183,15 @@ const KelolaMenuViewInner: React.FC = () => {
       isRecommended: newIsRecommended,
     };
 
-    addMenuItem(newItem);
-    setShowAddMenuModal(false);
-    setNewName('');
-    setNewPrice('25000');
-    setNewDescription('');
-    setNewImage('');
-    setNewIsRecommended(false);
-    showToast(`Menu "${newItem.name}" berhasil ditambahkan!`, 'success');
+    const ok = await addMenuItem(newItem);
+    if (ok) {
+      setShowAddMenuModal(false);
+      setNewName('');
+      setNewPrice('25000');
+      setNewDescription('');
+      setNewImage('');
+      setNewIsRecommended(false);
+    }
   };
 
   return (

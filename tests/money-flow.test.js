@@ -24,6 +24,7 @@ import {
   toCsv,
   validateCashPayment,
 } from '../src/lib/domain.ts';
+import { placeholderImage } from '../src/lib/placeholder.ts';
 
 // --- Aturan dasar yang harus tetap berlaku (LILOS) ---
 
@@ -120,4 +121,11 @@ test('sanitizeImageUrl(): hanya izinkan https/http, path relatif aman, dan data 
   assert.equal(sanitizeImageUrl('data:image/svg+xml;base64,AAAA'), '');
   assert.equal(sanitizeImageUrl('data:text/html,<h1>x</h1>'), '');
   assert.equal(sanitizeImageUrl('//evil.com/a.png'), '');
+});
+
+test('placeholderImage(): sanitasi karakter berbahaya pada inisial SVG', () => {
+  const uri = placeholderImage('<script> & test');
+  assert.equal(uri.startsWith('data:image/svg+xml;utf8,'), true);
+  assert.equal(decodeURIComponent(uri).includes('<script'), false);
+  assert.equal(decodeURIComponent(uri).includes('&'), false);
 });
