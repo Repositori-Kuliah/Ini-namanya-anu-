@@ -3,6 +3,9 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  experimental: {
+    optimizePackageImports: ['lucide-react', '@supabase/supabase-js'],
+  },
   devIndicators: false,
   output: 'export',
   trailingSlash: true,

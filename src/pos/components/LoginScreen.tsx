@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Eye, EyeOff } from 'lucide-react';
 import { publicAsset } from '../../lib/publicAsset';
-import heroRawonImg from '../../assets/images/hero_rawon_daging_1794405798124.jpg';
+
+const TRANSPARENT_PIXEL =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export const LoginScreen: React.FC = () => {
   const { login } = useApp();
@@ -58,12 +59,20 @@ export const LoginScreen: React.FC = () => {
           Menampilkan Hero Foto Makanan Signature & Tipografi Elegan
          ========================================================================= */}
       <aside className="relative hidden lg:flex lg:w-1/2 flex-col justify-between p-12 lg:p-14 overflow-hidden select-none">
-        {/* Background Food Photography */}
-        <img
-          src={(heroRawonImg as any)?.src || (heroRawonImg as any)}
-          alt="Rawon Daging Signature Rawon Gusti"
-          className="absolute inset-0 w-full h-full object-cover scale-105"
-        />
+        {/* Background Food Photography — only requested at desktop widths */}
+        <picture className="absolute inset-0 block w-full h-full">
+          <source media="(min-width: 1024px)" srcSet={publicAsset('/images/hero-rawon.avif')} type="image/avif" />
+          <source media="(min-width: 1024px)" srcSet={publicAsset('/images/hero-rawon.webp')} type="image/webp" />
+          <img
+            src={TRANSPARENT_PIXEL}
+            alt="Rawon Daging Signature Rawon Gusti"
+            width={1200}
+            height={670}
+            fetchPriority="high"
+            className="absolute inset-0 w-full h-full object-cover scale-105"
+            decoding="async"
+          />
+        </picture>
 
         {/* Gradient Shadow Overlay untuk Kontras Teks Maksimal */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/50 to-black/60" />
@@ -99,7 +108,7 @@ export const LoginScreen: React.FC = () => {
         <div className="flex lg:hidden items-center gap-3 pt-2">
           <div>
             <h2 className="font-bold text-base text-[#1c1c19] leading-tight">Rawon Gusti</h2>
-            <p className="text-[11px] text-[#847374]">Rasa asli, sepenuh hati.</p>
+            <p className="text-[11px] text-[#5c574f]">Rasa asli, sepenuh hati.</p>
           </div>
         </div>
 
@@ -162,7 +171,19 @@ export const LoginScreen: React.FC = () => {
                   aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-[#847374] hover:text-[#1c1c19] transition-colors p-1 cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  ) : (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
                 </button>
               </div>
               {errorMsg && (
@@ -199,7 +220,7 @@ export const LoginScreen: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <footer className="py-4 text-center text-xs text-[#847374] lg:hidden">
+        <footer className="py-4 text-center text-xs text-[#5c574f] lg:hidden">
           &copy; {new Date().getFullYear()} Rawon Gusti &bull; Sistem Point of Sale Restoran
         </footer>
       </main>

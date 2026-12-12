@@ -3,6 +3,12 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "browserslist": [
+    "Chrome >= 110",
+    "Safari >= 16",
+    "Edge >= 110",
+    "Firefox >= 110"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
