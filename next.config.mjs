@@ -4,6 +4,7 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 const nextConfig = {
   reactStrictMode: true,
   experimental: {
+    inlineCss: true,
     optimizePackageImports: ['lucide-react', '@supabase/supabase-js'],
   },
   devIndicators: false,

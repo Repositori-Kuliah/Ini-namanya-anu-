@@ -1,39 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 
-const getEnv = (key: string, fallback: string = ''): string => {
-  if (typeof process !== 'undefined' && process.env) {
-    if (process.env[`NEXT_PUBLIC_${key}`]) return process.env[`NEXT_PUBLIC_${key}`] as string;
-    if (process.env[`VITE_${key}`]) return process.env[`VITE_${key}`] as string;
-    if (process.env[key]) return process.env[key] as string;
-  }
-  try {
-    const meta = import.meta as any;
-    if (meta?.env) {
-      if (meta.env[`NEXT_PUBLIC_${key}`]) return meta.env[`NEXT_PUBLIC_${key}`];
-      if (meta.env[`VITE_${key}`]) return meta.env[`VITE_${key}`];
-      if (meta.env[key]) return meta.env[key];
-    }
-  } catch {
-    // Abaikan jika import.meta tidak tersedia dalam runtime tertentu
-  }
-  return fallback;
-};
+import { supabaseUrl, supabaseAnonKey, supabaseConfigured as envSupabaseConfigured } from './supabaseEnv';
 
-const url =
-  process.env.NEXT_PUBLIC_SUPABASE_URL ||
-  getEnv('SUPABASE_URL');
+export { supabaseConfigured } from './supabaseEnv';
 
-const key =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-  getEnv('SUPABASE_ANON_KEY') ||
-  getEnv('SUPABASE_PUBLISHABLE_KEY');
-
-export const isRealSupabaseConfigured = Boolean(url && key);
+export const isRealSupabaseConfigured = envSupabaseConfigured;
 export const isDemoMode = false;
-export const supabaseConfigured = isRealSupabaseConfigured;
-
-export const supabase = createClient(url || 'https://placeholder.invalid', key || 'placeholder', {
+export const supabase = createClient(supabaseUrl || 'https://placeholder.invalid', supabaseAnonKey || 'placeholder', {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 

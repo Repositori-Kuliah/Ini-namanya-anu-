@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { useApp } from '../context/AppContext';
 import { publicAsset } from '../../lib/publicAsset';
 
 const TRANSPARENT_PIXEL =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-export const LoginScreen: React.FC = () => {
-  const { login } = useApp();
+interface LoginScreenProps {
+  onLoggedIn?: () => void;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoggedIn }) => {
 
   const [email, setEmail] = useState(() => {
     try {
@@ -33,13 +35,23 @@ export const LoginScreen: React.FC = () => {
       setErrorMsg('Email dan kata sandi wajib diisi.');
       return;
     }
+    const cleanInput = email.trim().toLowerCase();
+    if (!cleanInput.includes('@')) {
+      setErrorMsg('Gunakan alamat email staf yang terdaftar.');
+      return;
+    }
     setBusy(true);
     setErrorMsg('');
-    const err = await login(email.trim(), password);
-    setBusy(false);
-    if (err) {
-      setErrorMsg(err);
-    } else {
+    try {
+      const { supabase } = await import('../../lib/supabase');
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanInput,
+        password,
+      });
+      if (error || !data?.user) {
+        setErrorMsg('Email atau kata sandi salah.');
+        return;
+      }
       try {
         if (rememberMe) {
           localStorage.setItem('pos.lastLoginId', email.trim());
@@ -49,6 +61,11 @@ export const LoginScreen: React.FC = () => {
       } catch {
         // Ignore localStorage errors (e.g. storage disabled or quota exceeded)
       }
+      onLoggedIn?.();
+    } catch {
+      setErrorMsg('Email atau kata sandi salah.');
+    } finally {
+      setBusy(false);
     }
   };
 

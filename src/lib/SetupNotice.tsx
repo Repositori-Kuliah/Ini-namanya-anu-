@@ -1,5 +1,8 @@
 import React from 'react';
-import { enableDemoMode } from './supabase';
+
+const enableDemoMode = () => {
+  if (typeof window !== 'undefined') window.location.reload();
+};
 
 export const SetupNotice: React.FC = () => {
   return (
