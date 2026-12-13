@@ -1033,7 +1033,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const status = ORDER_TO_TICKET[o.order_status] || 'new';
       const waiter = o.profiles?.full_name || (o.order_source === 'qr' ? 'QR Meja' : 'Staf');
       const isTakeaway = Boolean(s.is_takeaway) || o.note?.includes('[BAWA PULANG]') || o.note?.includes('[TAKEAWAY]') || Boolean(t?.area && t.area.toLowerCase().includes('takeaway'));
-      const ticketType: 'Santap di Tempat' | 'Bawa Pulang' = isTakeaway ? 'Bawa Pulang' : 'Santap di Tempat';
+      const ticketType: 'Makan di Tempat' | 'Bawa Pulang' = isTakeaway ? 'Bawa Pulang' : 'Makan di Tempat';
       const ticketTableNumber = isTakeaway ? (s.takeaway_queue || (t ? `Antrean ${pad(t.table_number)}` : 'Antrean 01')) : tableNumberStr;
       const cleanOrderNumber = String(o.order_number || '').replace(/^#+/, '');
       const rawNote = (o.note || '').replace(/\[BAWA PULANG[^\]]*\]/gi, '').replace(/\[TAKEAWAY[^\]]*\]/gi, '').trim();
@@ -1144,7 +1144,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       code: `#${allOrderNumbers || p.transaction_code || p.payment_id}`,
       time: hhmmColon(p.paid_at),
       at: p.paid_at,
-      typeMeja: isTakeaway ? 'Bawa Pulang (Take Away)' : `Meja ${tableNum}`,
+      typeMeja: isTakeaway ? 'Bawa Pulang' : `Meja ${tableNum}`,
       source: p.orders?.order_source === 'qr' ? 'QR meja' : 'Manual',
       method: methodLabel,
       subtotal,
@@ -1194,7 +1194,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (t.dbId && !isNaN(num)) {
         const { error: tErr } = await supabase.from('tables').update({ table_number: num }).eq('table_id', t.dbId);
         if (tErr) {
-          showToast('Gagal update nomor meja: ' + tErr.message, 'warning');
+          showToast('Gagal memperbarui nomor meja: ' + tErr.message, 'warning');
           return false;
         }
       }
@@ -1242,7 +1242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast(`Pengaturan Meja ${t.number} berhasil diperbarui`, 'success');
       return true;
     } catch (err: any) {
-      showToast('Error update meja: ' + (err?.message || 'Unknown error'), 'warning');
+      showToast('Gagal memperbarui meja: ' + (err?.message || 'Coba lagi beberapa saat.'), 'warning');
       return false;
     }
   };
@@ -1308,7 +1308,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     if (!item.orderItemId) {
-      showToast('ID item tidak ditemukan; gagal sinkronisasi ke database.', 'warning');
+      showToast('Data item tidak ditemukan. Muat ulang halaman lalu coba lagi.', 'warning');
       return;
     }
 
@@ -1320,7 +1320,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         p_qty_to_void: cancelQty,
       });
       if (error || data?.error) {
-        showToast('Gagal menghapus item di database: ' + (error?.message || data?.error), 'warning');
+        showToast('Gagal menghapus item: ' + (error?.message || data?.error), 'warning');
         return;
       }
       await refreshDynamic();
@@ -1362,7 +1362,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const tbl = tables.find((t) => t.number === orderTableNumber);
     if (!isTakeaway && !tbl?.dbId) {
-      showToast('Pilih meja terlebih dahulu untuk santap di tempat', 'warning');
+      showToast('Pilih meja terlebih dahulu untuk makan di tempat.', 'warning');
       return false;
     }
 
@@ -1390,7 +1390,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (rpcErr || rpcRes?.error) {
       const msg = rpcErr?.message || rpcRes?.error || 'Error';
-      showToast('Gagal menyimpan pesanan di Supabase: ' + msg, 'warning');
+      showToast('Gagal menyimpan pesanan: ' + msg, 'warning');
       return false;
     }
 
@@ -1404,8 +1404,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     showToast(
       draft
-        ? `Draf pesanan ${isTakeaway ? queueLabel : `Meja ${formattedTableLabel}`} disimpan ke database`
-        : `Pesanan ${isTakeaway ? queueLabel : `Meja ${formattedTableLabel}`} sukses tersimpan di database & terkirim ke Kitchen!`,
+        ? `Draf pesanan ${isTakeaway ? queueLabel : `Meja ${formattedTableLabel}`} berhasil disimpan`
+        : `Pesanan ${isTakeaway ? queueLabel : `Meja ${formattedTableLabel}`} berhasil dikirim ke dapur`,
       draft ? 'info' : 'success'
     );
 
@@ -1435,7 +1435,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (method === 'Split Payment') {
       const splitSum = (splitDetail?.amount1 || 0) + (splitDetail?.amount2 || 0);
       if (!splitDetail || splitSum < target.total) {
-        showToast('Total split payment kurang dari tagihan!', 'warning');
+        showToast('Total pembayaran terpisah kurang dari tagihan.', 'warning');
         return false;
       }
     }
@@ -1461,7 +1461,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       if (rpcErr || rpcRes?.error) {
-        showToast('Gagal mencatat pembayaran di database: ' + (rpcErr?.message || rpcRes?.error), 'warning');
+        showToast('Gagal mencatat pembayaran: ' + (rpcErr?.message || rpcRes?.error), 'warning');
         return false;
       }
 
@@ -1545,7 +1545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .eq('order_id', rawOrderId);
 
       if (error) {
-        showToast('Gagal update status di database: ' + error.message, 'warning');
+        showToast('Gagal memperbarui status pesanan: ' + error.message, 'warning');
         return;
       }
       await refreshDynamic();
@@ -1570,7 +1570,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .eq('order_id', rawOrderId);
 
       if (error) {
-        showToast('Gagal update status di database: ' + error.message, 'warning');
+        showToast('Gagal memperbarui status pesanan: ' + error.message, 'warning');
         return;
       }
       await refreshDynamic();
@@ -1672,7 +1672,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.warn('Failed to update product availability in remote DB', e);
     }
 
-    showToast(`Menu ${target.name} ditandai ${newStatus ? 'Tersedia' : 'Habis (Out of Stock)'}`, 'info');
+    showToast(`Menu ${target.name} ditandai ${newStatus ? 'Tersedia' : 'Habis'}`, 'info');
   };
   const deleteMenuItem = async (itemId: number | string) => {
     return await run(supabase.from('products').delete().eq('product_id', Number(itemId)), 'Menu berhasil dihapus');

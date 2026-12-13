@@ -142,7 +142,7 @@ export const StaffManagementView: React.FC = () => {
       setNewPassword('');
       setShowPassword(false);
     } catch (err: any) {
-      showToast('Gagal simpan ke database: ' + (err?.message || 'Error'), 'warning');
+      showToast('Gagal menyimpan akun staf: ' + (err?.message || 'Coba lagi beberapa saat.'), 'warning');
     } finally {
       setSaving(false);
     }
@@ -264,7 +264,7 @@ export const StaffManagementView: React.FC = () => {
           }
         } else {
           if (!cleanEmail || !cleanEmail.includes('@')) {
-            showToast('Email staf valid wajib diisi untuk mereset kata sandi.', 'warning');
+            showToast('Isi email staf yang valid untuk mengatur ulang kata sandi.', 'warning');
             return;
           }
           const { error: rpcErr } = await supabase.rpc('create_staff_account', {

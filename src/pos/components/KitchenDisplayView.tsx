@@ -114,7 +114,7 @@ export const KitchenDisplayView: React.FC = () => {
         categoryType: 'drink',
         stationLabel: 'Bar Minuman',
         items: drinkItems,
-        actionLabel: 'Selesai Nyeduh',
+        actionLabel: 'Selesai Dibuat',
       });
     }
 

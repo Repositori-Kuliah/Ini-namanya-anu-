@@ -519,7 +519,7 @@ export const KelolaMejaView: React.FC = () => {
   if (!tables.length) {
     return (
       <div className="p-10 text-center text-sm text-[#524344]">
-        Belum ada meja aktif. Hubungkan database atau periksa data outlet.
+        Belum ada meja aktif. Tambahkan meja baru atau periksa koneksi internet Anda.
       </div>
     );
   }

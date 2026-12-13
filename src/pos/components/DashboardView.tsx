@@ -75,7 +75,7 @@ export const DashboardView: React.FC = () => {
             code: `#${r.no}`,
             time: hhmm,
             at: r.at,
-            typeMeja: r.isTakeaway || !r.table ? 'Bawa Pulang (Take Away)' : `Meja ${String(r.table).padStart(2, '0')}`,
+            typeMeja: r.isTakeaway || !r.table ? 'Bawa Pulang' : `Meja ${String(r.table).padStart(2, '0')}`,
             source: r.src === 'qr' ? 'QR meja' : 'Manual',
             method: r.method === 'cash' ? 'Tunai' : r.method === 'qris' ? 'QRIS' : 'Kartu Debit',
             subtotal: r.subtotal,

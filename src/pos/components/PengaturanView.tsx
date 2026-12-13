@@ -401,13 +401,13 @@ export const PengaturanView: React.FC = () => {
           </div>
           <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
             <div>
-              <h3 className="font-bold text-xs text-[#1c1c19]">Layar Dapur (KDS)</h3>
-              <p className="text-[11px] text-[#524344]">Tampilkan modul Kitchen Display System untuk staf dapur.</p>
+              <h3 className="font-bold text-xs text-[#1c1c19]">Layar Dapur</h3>
+              <p className="text-[11px] text-[#524344]">Tampilkan layar antrean pesanan untuk staf dapur dan bar.</p>
             </div>
             <ToggleSwitch
               checked={storeSettings.enableKitchenDisplay ?? storeSettings.kdsEnabled ?? false}
               onToggle={() => updateStoreSettings({ enableKitchenDisplay: !(storeSettings.enableKitchenDisplay ?? storeSettings.kdsEnabled ?? false) })}
-              label="Aktifkan Layar Dapur (KDS)"
+              label="Aktifkan Layar Dapur"
             />
           </div>
           <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">

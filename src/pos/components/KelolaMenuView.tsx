@@ -848,7 +848,7 @@ export const KelolaMenuView: React.FC = () => {
   if (!menuItems.length) {
     return (
       <div className="p-10 text-center text-sm text-[#524344]">
-        Belum ada menu yang dimuat. Hubungkan database atau periksa katalog outlet.
+        Belum ada menu. Tambahkan menu baru atau periksa koneksi internet Anda.
       </div>
     );
   }

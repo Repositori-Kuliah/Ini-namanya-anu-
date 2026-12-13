@@ -261,7 +261,7 @@ export const CheckoutView: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari meja, tamu, atau nomor bill..."
+                placeholder="Cari meja, tamu, atau nomor tagihan..."
                 className="bg-transparent w-full text-xs text-[#1c1c19] placeholder-[#847374] outline-none"
                 aria-label="Cari tagihan"
               />

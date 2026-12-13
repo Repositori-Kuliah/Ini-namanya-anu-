@@ -21,7 +21,7 @@ export const LaporanView: React.FC = () => {
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [methodFilter, setMethodFilter] = useState('Semua metode');
-  const [typeFilter, setTypeFilter] = useState('Dine in & Take away');
+  const [typeFilter, setTypeFilter] = useState('Makan di Tempat & Bawa Pulang');
   const [customRangeTrx, setCustomRangeTrx] = useState<TransactionRecord[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -63,7 +63,7 @@ export const LaporanView: React.FC = () => {
             code: `#${r.no}`,
             time: hhmm,
             at: r.at,
-            typeMeja: r.isTakeaway || !r.table ? 'Bawa Pulang (Take Away)' : `Meja ${String(r.table).padStart(2, '0')}`,
+            typeMeja: r.isTakeaway || !r.table ? 'Bawa Pulang' : `Meja ${String(r.table).padStart(2, '0')}`,
             source: r.src === 'qr' ? 'QR meja' : 'Manual',
             method: r.method === 'cash' ? 'Tunai' : r.method === 'qris' ? 'QRIS' : 'Kartu Debit',
             subtotal: r.subtotal,
@@ -99,8 +99,11 @@ export const LaporanView: React.FC = () => {
 
   const filteredTransactions = activeTransactions.filter((t) => {
     if (methodFilter !== 'Semua metode' && t.method !== methodFilter) return false;
-    if (typeFilter === 'Dine in saja' && t.typeMeja.toLowerCase().includes('take away')) return false;
-    if (typeFilter === 'Take away saja' && !t.typeMeja.toLowerCase().includes('take away')) return false;
+    const isTakeawayRow =
+      t.typeMeja.toLowerCase().includes('bawa pulang') ||
+      t.typeMeja.toLowerCase().includes('take away');
+    if (typeFilter === 'Makan di Tempat' && isTakeawayRow) return false;
+    if (typeFilter === 'Bawa Pulang' && !isTakeawayRow) return false;
     return true;
   });
 
@@ -417,9 +420,9 @@ export const LaporanView: React.FC = () => {
               onChange={(e) => setTypeFilter(e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-lg border border-[#ebe8e3] bg-[#f6f3ee] text-[#1c1c19] outline-none focus:border-[#3d1018] cursor-pointer"
             >
-              <option value="Dine in & Take away">Dine in &amp; Take away</option>
-              <option value="Dine in saja">Dine in Saja</option>
-              <option value="Take away saja">Take away Saja</option>
+              <option value="Makan di Tempat & Bawa Pulang">Makan di Tempat &amp; Bawa Pulang</option>
+              <option value="Makan di Tempat">Makan di Tempat</option>
+              <option value="Bawa Pulang">Bawa Pulang</option>
             </select>
           </div>
 

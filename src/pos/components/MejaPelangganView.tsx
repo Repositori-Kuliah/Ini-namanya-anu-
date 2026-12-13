@@ -339,14 +339,14 @@ const MejaPelangganViewInner: React.FC = () => {
                     onClick={handleViewReceipt}
                     className="h-11 rounded-xl bg-white border border-[#ebe8e3] hover:bg-[#f6f3ee] text-[#1c1c19] font-semibold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
-                    <span>Ringkasan Bill</span>
+                    <span>Ringkasan Tagihan</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleBukaCheckout(selectedTable.number)}
                     className="h-11 rounded-xl bg-[#3d1018] hover:bg-[#58252c] text-white font-semibold text-xs flex items-center justify-center shadow-xs active:scale-95 transition-all cursor-pointer"
                   >
-                    <span>Buka Checkout</span>
+                    <span>Buka Pembayaran</span>
                   </button>
                 </div>
 
@@ -477,14 +477,14 @@ const MejaPelangganViewInner: React.FC = () => {
                     onClick={handleViewReceipt}
                     className="h-11 rounded-xl bg-white border border-[#ebe8e3] text-[#1c1c19] font-semibold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
-                    <span>Ringkasan Bill</span>
+                    <span>Ringkasan Tagihan</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleBukaCheckout(selectedTable.number)}
                     className="h-11 rounded-xl bg-[#3d1018] text-white font-semibold text-xs flex items-center justify-center shadow-xs active:scale-95 transition-all cursor-pointer"
                   >
-                    <span>Buka Checkout</span>
+                    <span>Buka Pembayaran</span>
                   </button>
                 </div>
 

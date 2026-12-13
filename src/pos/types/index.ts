@@ -184,7 +184,7 @@ export interface KitchenTicket {
   orderId?: number;
   ticketNumber: string; // #1048
   tableNumber: string; // 12, 08, 02, etc.
-  type: 'Santap di Tempat' | 'Bawa Pulang';
+  type: 'Makan di Tempat' | 'Bawa Pulang';
   waiterName: string;
   elapsedSeconds: number;
   status: 'new' | 'preparing' | 'ready' | 'served';

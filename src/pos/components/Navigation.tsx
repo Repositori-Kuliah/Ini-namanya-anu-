@@ -52,7 +52,7 @@ export const HelpModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
               <span>1. Peran Kasir POS</span>
             </h4>
             <p>
-              Kasir mengelola layanan santap di tempat pada <strong>Meja</strong>, pembuatan <strong>Pesanan</strong>, pencatatan <strong>Pembayaran</strong> (Tunai, QRIS, Kartu Debit), dan cetak struk termal.
+              Kasir mengelola layanan makan di tempat pada <strong>Meja</strong>, pembuatan <strong>Pesanan</strong>, pencatatan <strong>Pembayaran</strong> (Tunai, QRIS, Kartu Debit), dan cetak struk termal.
             </p>
           </div>
 

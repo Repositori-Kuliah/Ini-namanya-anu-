@@ -153,7 +153,7 @@ export const PesananBaruView: React.FC = () => {
   // Render Rincian Pesanan (digunakan di sidebar Desktop dan bottom sheet Mobile)
   const renderOrderSummaryContent = () => (
     <>
-      {/* Switcher Tipe Layanan: Santap di Tempat vs Bawa Pulang */}
+      {/* Switcher Tipe Layanan: Makan di Tempat vs Bawa Pulang */}
       <div className="grid grid-cols-2 p-1 bg-[#f0ede9] rounded-xl text-xs font-bold shrink-0">
         <button
           type="button"
@@ -164,7 +164,7 @@ export const PesananBaruView: React.FC = () => {
               : 'text-[#847374] hover:text-[#1c1c19]'
           }`}
         >
-          <span>Santap di Tempat</span>
+          <span>Makan di Tempat</span>
         </button>
         <button
           type="button"
@@ -432,11 +432,11 @@ export const PesananBaruView: React.FC = () => {
           ) : isSuccessSent ? (
             <>
               <span className="material-symbols-outlined text-[18px]">check_circle</span>
-              <span>Terkirim ke Kitchen!</span>
+              <span>Terkirim ke Dapur!</span>
             </>
           ) : (
             <span>
-              {orderType === 'takeaway' ? 'Kirim Pesanan Bungkus' : 'Kirim ke Kitchen'} (Rp {grandTotal.toLocaleString('id-ID')})
+              {orderType === 'takeaway' ? 'Kirim Pesanan Bawa Pulang' : 'Kirim ke Dapur'} (Rp {grandTotal.toLocaleString('id-ID')})
             </span>
           )}
         </button>
