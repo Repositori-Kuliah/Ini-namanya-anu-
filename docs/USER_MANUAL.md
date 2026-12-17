@@ -1,33 +1,15 @@
 # Panduan Manual Pengguna (User Manual Guide)
-## Sistem POS & Self-Ordering Rawon Gusti Surabaya
+## Sistem POS & Kitchen Display Rawon Gusti Surabaya
 
-Dokumen ini merupakan panduan operasional langkah-demi-langkah bagi seluruh aktor yang berinteraksi dengan sistem, mencakup **Pelanggan**, **Kasir**, **Pelayan**, **Koki Dapur (KDS)**, dan **Manajer/Admin Outlet**.
+Dokumen ini merupakan panduan operasional bagi **Kasir**, **Pelayan**, **Koki Dapur (KDS)**, dan **Manajer/Admin Outlet**.
 
 ---
 
-## 1. Panduan Pelanggan (Customer Self-Ordering — `/pesan`)
+## 1. Cakupan Aplikasi
 
-### 1.1 Memulai Pemesanan di Meja
-1. Pelanggan memindai stiker atau stand akrilik QR Code yang terletak di atas meja menggunakan kamera ponsel pintar (*smartphone*).
-2. Peramban web akan membuka halaman pemesanan. Sistem secara otomatis mengamankan sesi meja dan menyamarkan tautan menjadi `/pesan`.
-3. Pada layar tertera **No. Meja** yang terkunci otomatis (sesuai meja tempat pelanggan duduk).
+Aplikasi ini hanya mencakup operasional internal restoran. **Tidak ada aplikasi pemesanan mandiri pelanggan (`/pesan`)** dan tidak ada pembuatan atau cetak QR meja.
 
-### 1.2 Memilih Menu & Menambah Catatan Masakan
-1. Telusuri katalog hidangan menggunakan bar pencarian atau sentuh *pill* kategori (**Semua**, **Menu Nusantara**, **Sambelan**, **Pendamping**, **Minuman**).
-2. Tekan tombol **`+`** pada kartu menu yang diinginkan untuk memasukkannya ke dalam ringkasan pesanan.
-3. Untuk menambahkan preferensi khusus dapur (seperti *"Kuah dipisah"*, *"Kurangi kecambah"*, atau *"Sambal sedang"*), tekan tombol **`+ Catatan`** di bawah nama menu pada panel rincian pesanan.
-4. Tuliskan catatan pada jendela dialog yang muncul, lalu tekan **Simpan Catatan**.
-
-### 1.3 Mengisi Nama Pemesan & Mengirim ke Dapur
-1. Tuliskan nama Anda pada kolom **Nama Pemesan** agar pelayan dapat menyapa Anda saat mengantarkan pesanan.
-2. (Opsional) Tuliskan instruksi umum pada kolom **Catatan Umum Dapur**.
-3. Periksa rincian pesanan dan total harga.
-4. Tekan tombol utama **Kirim Pesanan ke Dapur**.
-5. Sistem akan menampilkan animasi konfirmasi dan mengarahkan Anda ke layar **Status Pesanan**.
-
-### 1.4 Melakukan Pesanan Tambahan (*Order Stacking*)
-1. Jika di tengah santapan Anda ingin menambah hidangan atau minuman, buka kembali layar pemesanan dan tekan tombol **"+ Pesan Tambahan"**.
-2. Pilih menu tambahan yang diinginkan dan tekan **Kirim Pesanan ke Dapur**.
+Pesanan pelanggan selalu dicatat oleh kasir melalui menu **Pesanan Baru**, lalu dikirim ke dapur.
 3. Pesanan tambahan akan secara otomatis **ditumpuk (*stacked*)** ke dalam tagihan meja Anda tanpa menghilangkan pesanan sebelumnya.
 
 ### 1.5 Memanggil Pelayan
@@ -45,7 +27,6 @@ Dokumen ini merupakan panduan operasional langkah-demi-langkah bagi seluruh akto
 3. Status meja ditandai dengan warna dan teks yang jelas:
    - **Tersedia**: Meja kosong dan siap menerima tamu baru.
    - **Terisi**: Meja memiliki sesi aktif atau pesanan yang sedang berjalan.
-   - **Self-Order (Badge Hijau Berkedip)**: Menandakan pelanggan di meja tersebut baru saja mengirimkan pesanan via QR.
 4. Pilih kartu meja untuk melihat rincian pesanan aktif di panel sebelah kanan.
 
 ### 2.2 Membuka Pesanan Baru untuk Meja
@@ -70,11 +51,13 @@ Jika terjadi kesalahan pemesanan atau pembatalan hidangan:
 1. Buka menu **Checkout & Bayar** dari bilah navigasi atau tekan **"Buka Checkout"** pada panel meja.
 2. Pilih nomor tagihan meja yang akan dilunasi.
 3. Pilih metode pembayaran yang digunakan pelanggan:
-   - **Tunai**: Masukkan nominal uang yang diterima atau klik pecahan cepat (Rp 50.000, Rp 100.000, Uang Pas). Sistem secara otomatis menghitung nilai uang kembalian.
-   - **QRIS**: Tampilkan kode QR dinamis pada layar agar dapat dipindai oleh pelanggan via aplikasi perbankan/e-wallet.
-   - **Kartu Debit / EDC**: Masukkan nomor referensi transaksi kartu bank.
-4. Tekan tombol **"Selesaikan Pembayaran & Lunas"**.
+   - **Tunai**: Masukkan nominal uang yang diterima. Sistem menghitung uang kembalian secara otomatis. Tombol konfirmasi dinonaktifkan bila nominal kurang dari total.
+   - **QRIS**: Minta pelanggan membayar melalui QRIS merchant, pastikan dana masuk di aplikasi merchant/EDC, lalu catat sebagai QRIS. Aplikasi **tidak menampilkan QR pembayaran**.
+   - **Kartu Debit / EDC**: Catat pembayaran setelah transaksi kartu berhasil di mesin EDC.
+4. Tekan tombol **"Konfirmasi Pembayaran (Rp ...)"**.
 5. Struk kasir dapat langsung dicetak atau ditampilkan dalam format pratinjau termal.
+
+> **Mengosongkan meja:** tombol **Kosongkan Meja** akan ditolak selama meja masih memiliki pesanan aktif. Batalkan seluruh pesanan meja terlebih dahulu.
 
 ---
 
@@ -82,7 +65,7 @@ Jika terjadi kesalahan pemesanan atau pembatalan hidangan:
 
 ### 3.1 Memantau Pesanan Masuk
 1. Buka menu **Pantau Pesanan** pada perangkat tablet atau layar monitor dapur.
-2. Setiap kali ada pesanan baru (baik dari kasir maupun dari pemesanan mandiri QR pelanggan), sistem akan membunyikan nada lonceng (*audio chime*) otomatis.
+2. Setiap kali ada pesanan baru dari kasir, sistem akan membunyikan nada lonceng (*audio chime*) otomatis.
 3. Koki dapat mengatur suara bel kapan saja via tombol **Suara Bel: Aktif / Senyap** di pojok kanan bilah atas KDS dengan 1 kali klik.
 4. Filter stasiun (**Semua Bagian**, **Dapur Makanan**, **Bar Minuman**) terkunci di bagian atas (*sticky*) sehingga memudahkan koki menyaring tiket hidangan spesifik.
 5. Kartu tiket pesanan menampilkan:
@@ -102,17 +85,15 @@ Jika terjadi kesalahan pemesanan atau pembatalan hidangan:
 ### 4.1 Manajemen Katalog Menu (Kelola Menu)
 1. Buka menu **Kelola Menu**.
 2. **Menambah Menu Baru**: Tekan tombol **"+ Tambah Menu Baru"**, isi nama hidangan, kategori, harga satuan, status *Signature/Favorit*, serta unggah foto menu.
-3. **Mengubah Ketersediaan Menu**: Geser sakelar (*toggle*) status untuk mengubah status menu antara *Tersedia* dan *Habis*. Perubahan ini langsung terdistribusi secara *realtime* ke layar pelanggan dan kasir.
+3. **Mengubah Ketersediaan Menu**: Geser sakelar (*toggle*) status untuk mengubah status menu antara *Tersedia* dan *Habis*. Perubahan ini langsung terdistribusi secara *realtime* ke kasir dan layar dapur.
 4. **Menghapus Menu**: Tekan tombol hapus dengan konfirmasi aman.
 
-### 4.2 Manajemen Meja & Cetak Akrilik QR (Kelola Meja)
+### 4.2 Manajemen Meja (Kelola Meja)
 1. Buka menu **Kelola Meja**.
-2. **Menambah Meja**: Tentukan nomor meja baru dan kapasitas kursi, lalu simpan.
-3. **Unduh & Cetak QR Code Meja**:
-   - Pilih meja yang diinginkan dan tekan **"Tampilkan QR Code"**.
-   - Sistem akan menampilkan pratinjau desain stand akrilik meja elegan bermotif warisan budaya Nusantara.
-   - Tekan **"Cetak Stand Meja"** untuk mencetak langsung ke kertas foto/akrilik ukuran standar meja.
-4. **Generate Ulang Kode QR**: Jika stiker meja rusak atau ingin merotasi token demi alasan keamanan, tekan **"Generate Ulang Kode QR"**.
+2. **Menambah Meja**: Tentukan nomor meja baru, lalu simpan.
+3. **Mengubah Meja**: Klik baris meja untuk mengganti nomor atau status operasional (Tersedia/Terisi).
+4. **Mengosongkan Meja**: Status *Tersedia* hanya dapat dipilih bila meja tidak memiliki pesanan aktif.
+5. **Menghapus Meja**: Meja hanya dapat dihapus saat kosong. Meja virtual `00` untuk bawa pulang tidak ditampilkan dan tidak dapat diubah.
 
 ### 4.3 Membaca Laporan Penjualan (Laporan)
 1. Buka menu **Laporan**.

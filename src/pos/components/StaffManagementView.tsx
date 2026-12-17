@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { StaffUser, UserRole } from '../types';
 import { supabase } from '../../lib/supabase';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import { useScrollDirection } from '../../lib/useScrollDirection';
+import { safeErrorMessage } from '../../lib/domain';
 
 const formatLastLogin = (iso: string) =>
   `${new Date(iso).toLocaleString('id-ID', {
@@ -84,7 +85,6 @@ export const StaffManagementView: React.FC = () => {
   // Edit Modal State
   const [editingStaff, setEditingStaff] = useState<Row | null>(null);
   const [editName, setEditName] = useState('');
-  const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('cashier');
   const [editActive, setEditActive] = useState(true);
   const [editPassword, setEditPassword] = useState('');
@@ -93,21 +93,26 @@ export const StaffManagementView: React.FC = () => {
   // Kunci scroll background saat modal apa pun terbuka
   useLockBodyScroll(Boolean(showAddModal || editingStaff));
 
-  const filtered = staffList.filter((s) => {
-    const matchesSearch =
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.email.toLowerCase().includes(search.toLowerCase()) ||
-      s.role.toLowerCase().includes(search.toLowerCase());
-    const matchesRole = roleFilter === 'all' || s.role === roleFilter;
-    const matchesStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'active' && s.active) ||
-      (statusFilter === 'inactive' && !s.active);
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return staffList.filter((s) => {
+      const matchesSearch =
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        s.role.toLowerCase().includes(q);
+      const matchesRole = roleFilter === 'all' || s.role === roleFilter;
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'active' && s.active) ||
+        (statusFilter === 'inactive' && !s.active);
 
-    return matchesSearch && matchesRole && matchesStatus;
-  });
+      return matchesSearch && matchesRole && matchesStatus;
+    });
+  }, [staffList, search, roleFilter, statusFilter]);
 
   const isManager = currentUser?.role === 'admin' || currentUser?.role === 'owner';
+  const isOwner = currentUser?.role === 'owner';
 
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,6 +121,10 @@ export const StaffManagementView: React.FC = () => {
       return;
     }
     if (!newName.trim() || !newEmail.trim() || !newPassword || saving) return;
+    if (newRole === 'owner' && !isOwner) {
+      showToast('Hanya owner yang dapat membuat akun owner.', 'warning');
+      return;
+    }
     if (newPassword.length < 6) {
       showToast('Kata sandi minimal 6 karakter', 'warning');
       return;
@@ -142,7 +151,7 @@ export const StaffManagementView: React.FC = () => {
       setNewPassword('');
       setShowPassword(false);
     } catch (err: any) {
-      showToast('Gagal menyimpan akun staf: ' + (err?.message || 'Coba lagi beberapa saat.'), 'warning');
+      showToast('Gagal menyimpan akun staf: ' + safeErrorMessage(err), 'warning');
     } finally {
       setSaving(false);
     }
@@ -162,7 +171,7 @@ export const StaffManagementView: React.FC = () => {
 
     const { error } = await supabase.from('profiles').update({ is_active: nextActive }).eq('id', staf.id);
     if (error) {
-      showToast('Gagal mengubah status staf: ' + error.message, 'warning');
+      showToast('Gagal mengubah status staf: ' + safeErrorMessage(error), 'warning');
       return;
     }
 
@@ -188,7 +197,7 @@ export const StaffManagementView: React.FC = () => {
     try {
       const { error } = await supabase.from('profiles').delete().eq('id', staf.id);
       if (error) {
-        showToast('Gagal menghapus akun staf: ' + error.message, 'warning');
+        showToast('Gagal menghapus akun staf: ' + safeErrorMessage(error), 'warning');
         return;
       }
       setStaffList((prev) => prev.filter((s) => s.id !== staf.id));
@@ -202,7 +211,6 @@ export const StaffManagementView: React.FC = () => {
   const handleOpenEdit = (staf: Row) => {
     setEditingStaff(staf);
     setEditName(staf.name);
-    setEditEmail(staf.email && staf.email !== '-' ? staf.email : '');
     setEditRole(staf.role);
     setEditActive(staf.active);
     setEditPassword('');
@@ -221,6 +229,11 @@ export const StaffManagementView: React.FC = () => {
       return;
     }
 
+    if (editingStaff.role === 'owner' && !isOwner) {
+      showToast('Hanya owner yang dapat mengubah akun owner.', 'warning');
+      return;
+    }
+
     const isProtected =
       editingStaff.role === 'admin' ||
       editingStaff.role === 'owner' ||
@@ -228,53 +241,65 @@ export const StaffManagementView: React.FC = () => {
     const finalRole = isProtected ? editingStaff.role : editRole;
     const finalActive = isProtected ? true : editActive;
 
+    if (finalRole === 'owner' && !isOwner) {
+      showToast('Hanya owner yang dapat memberikan akses owner.', 'warning');
+      return;
+    }
+
     const password = editPassword.trim();
     if (password && password.length < 6) {
       showToast('Kata sandi baru minimal 6 karakter', 'warning');
       return;
     }
 
+    const isSelf = editingStaff.id === currentUser?.id;
+    if (password && !isSelf && editingStaff.role === 'admin' && !isOwner) {
+      showToast('Hanya owner yang dapat mereset kata sandi akun admin lain.', 'warning');
+      return;
+    }
+    // Email login adalah identitas akun di Supabase Auth dan tidak bisa diubah
+    // lewat tabel profiles. Gunakan email login yang tersimpan agar reset kata
+    // sandi tidak membuat akun baru.
+    const loginEmail = (editingStaff.email && editingStaff.email !== '-'
+      ? editingStaff.email
+      : ''
+    ).trim().toLowerCase();
+    if (password && !isSelf && !loginEmail.includes('@')) {
+      showToast('Email login staf tidak tersedia. Kata sandi tidak dapat diubah.', 'warning');
+      return;
+    }
+
     setSaving(true);
     try {
-      const cleanEmail = editEmail.trim().toLowerCase();
       const { error: profErr } = await supabase
         .from('profiles')
         .update({
           full_name: editName.trim(),
-          email: cleanEmail || editingStaff.email,
           role: finalRole,
           is_active: finalActive,
         })
         .eq('id', editingStaff.id);
       if (profErr) {
-        showToast('Gagal memperbarui profil staf: ' + profErr.message, 'warning');
+        showToast('Gagal memperbarui profil staf: ' + safeErrorMessage(profErr), 'warning');
         return;
       }
-
-      const isSelf =
-        editingStaff.id === currentUser?.id ||
-        (cleanEmail && cleanEmail === currentUser?.email?.toLowerCase());
 
       if (password) {
         if (isSelf) {
           const { error: pwdErr } = await supabase.auth.updateUser({ password });
           if (pwdErr) {
-            showToast('Gagal mengubah kata sandi: ' + pwdErr.message, 'warning');
+            showToast('Gagal mengubah kata sandi: ' + safeErrorMessage(pwdErr), 'warning');
             return;
           }
         } else {
-          if (!cleanEmail || !cleanEmail.includes('@')) {
-            showToast('Isi email staf yang valid untuk mengatur ulang kata sandi.', 'warning');
-            return;
-          }
           const { error: rpcErr } = await supabase.rpc('create_staff_account', {
-            p_email: cleanEmail,
+            p_email: loginEmail,
             p_password: password,
             p_name: editName.trim(),
             p_role: finalRole,
           });
           if (rpcErr) {
-            showToast('Gagal memperbarui kata sandi staf: ' + rpcErr.message, 'warning');
+            showToast('Gagal memperbarui kata sandi staf: ' + safeErrorMessage(rpcErr), 'warning');
             return;
           }
           if (!finalActive) {
@@ -305,7 +330,10 @@ export const StaffManagementView: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setNewRole('cashier');
+              setShowAddModal(true);
+            }}
             className="inline-flex items-center px-3.5 py-2 bg-[#3d1018] hover:bg-[#58252c] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             <span>Tambah Akun Staf</span>
@@ -551,7 +579,7 @@ export const StaffManagementView: React.FC = () => {
                   <option value="cashier">Kasir</option>
                   <option value="kitchen">Dapur</option>
                   <option value="admin">Admin</option>
-                  <option value="owner">Owner</option>
+                  {isOwner && <option value="owner">Owner</option>}
                 </select>
               </div>
             </div>
@@ -612,16 +640,18 @@ export const StaffManagementView: React.FC = () => {
 
               <div>
                 <label className="block font-semibold text-[#1c1c19] mb-1">
-                  Email <span className="text-[#ba1a1a]">*</span>
+                  Email Login
                 </label>
                 <input
                   type="text"
-                  required
-                  value={editEmail || editingStaff?.id || ''}
-                  onChange={(e) => setEditEmail(e.target.value)}
-                  placeholder={editingStaff?.id || 'email@contoh.com'}
-                  className="w-full px-3 py-2 bg-[#f6f3ee] rounded-lg border border-[#ebe8e3] text-xs text-[#1c1c19] outline-none focus:border-[#3d1018] focus:bg-white font-mono"
+                  readOnly
+                  value={editingStaff?.email && editingStaff.email !== '-' ? editingStaff.email : 'Belum tersedia'}
+                  className="w-full px-3 py-2 bg-[#f0ede9] rounded-lg border border-[#ebe8e3] text-xs text-[#524344] outline-none font-mono cursor-not-allowed"
+                  aria-describedby="edit-email-note"
                 />
+                <p id="edit-email-note" className="text-[10px] text-[#847374] mt-1">
+                  Email login tidak dapat diubah dari aplikasi. Perubahan email akan tersedia pada pembaruan berikutnya.
+                </p>
               </div>
 
               <div>
@@ -639,7 +669,7 @@ export const StaffManagementView: React.FC = () => {
                     <option value="cashier">Kasir</option>
                     <option value="kitchen">Dapur</option>
                     <option value="admin">Admin</option>
-                    <option value="owner">Owner</option>
+                    {isOwner && <option value="owner">Owner</option>}
                   </select>
                 )}
               </div>

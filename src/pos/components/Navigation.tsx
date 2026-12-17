@@ -72,7 +72,7 @@ export const HelpModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
               <span>3. Peran Admin Outlet</span>
             </h4>
             <p>
-              Admin memiliki otorisasi penuh: ringkasan <strong>Dashboard</strong>, penyusunan <strong>Menu</strong>, registrasi <strong>Atur Meja &amp; Kode QR</strong>, pengoperasian <strong>Karyawan</strong>, serta audit <strong>Laporan</strong>.
+              Admin memiliki otorisasi penuh: ringkasan <strong>Dashboard</strong>, penyusunan <strong>Menu</strong>, pengaturan <strong>Meja</strong>, pengoperasian <strong>Karyawan</strong>, serta audit <strong>Laporan</strong>.
             </p>
           </div>
         </div>

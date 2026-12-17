@@ -68,6 +68,19 @@ export const padTableNumber = (n: number | string) => {
   return String(num).padStart(2, '0');
 };
 
+/**
+ * Label antrean bawa pulang berikutnya dari semua label yang sudah terpakai.
+ * Angka diambil dari digit pada label (mis. "Antrean 07" -> 7), lalu +1.
+ * Dipakai bersama sesi aktif dan pembayaran hari ini agar nomor tidak terulang.
+ */
+export const nextTakeawayQueueLabel = (usedLabels: (string | null | undefined)[]) => {
+  const maxNum = usedLabels.reduce((max, raw) => {
+    const n = parseInt(String(raw ?? '').replace(/\D/g, ''), 10);
+    return Number.isFinite(n) ? Math.max(max, n) : max;
+  }, 0);
+  return `Antrean ${String(maxNum + 1).padStart(2, '0')}`;
+};
+
 export const escapeCsvCell = (value: unknown): string => {
   const raw = String(value ?? '');
   const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
@@ -103,4 +116,26 @@ export const sanitizeImageUrl = (raw?: string | null): string => {
     return '';
   }
   return '';
+};
+
+const RAW_ERROR_PATTERN =
+  /relation\s+"|column\s+"|violates\s+|PGRST\d+|syntax error|duplicate key|jwt|permission denied for|stack:/i;
+
+export const safeErrorMessage = (
+  raw: unknown,
+  fallback = 'Terjadi kendala. Coba lagi beberapa saat.',
+): string => {
+  const msg =
+    typeof raw === 'string'
+      ? raw
+      : raw instanceof Error
+        ? raw.message
+        : raw && typeof raw === 'object' && 'message' in raw && typeof (raw as { message?: unknown }).message === 'string'
+          ? (raw as { message: string }).message
+          : '';
+  const trimmed = msg.trim();
+  if (!trimmed || trimmed.length > 180 || RAW_ERROR_PATTERN.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
 };

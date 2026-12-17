@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import './material-symbols.css';
 import './globals.css';
-import { DevInspectorWrapper } from './DevInspectorWrapper';
 
 const playfair = localFont({
   src: [
@@ -26,10 +25,10 @@ const jakarta = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Rawon Gusti Surabaya — POS & Self-Ordering',
-  description: 'Sistem POS, manajemen meja, Kitchen Display, dan pemesanan mandiri QR meja untuk Rawon Gusti Surabaya.',
+  title: 'Rawon Gusti Surabaya — POS & Kitchen Display',
+  description: 'Sistem POS, manajemen meja, Kitchen Display, pembayaran, dan laporan operasional Rawon Gusti Surabaya.',
   icons: {
-    icon: '/favicon.svg',
+    icon: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/favicon.svg`,
   },
 };
 
@@ -42,7 +41,6 @@ export default function RootLayout({
     <html lang="id" className={`${playfair.variable} ${jakarta.variable}`}>
       <body className="bg-[#fcf9f4] text-[#1c1c19] antialiased">
         {children}
-        <DevInspectorWrapper />
       </body>
     </html>
   );

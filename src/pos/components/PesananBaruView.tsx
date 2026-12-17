@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { MenuItem } from '../types';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
@@ -13,8 +13,6 @@ export const PesananBaruView: React.FC = () => {
     cartItems,
     orderTableNumber,
     setOrderTableNumber,
-    orderSecondaryTables,
-    setOrderSecondaryTables,
     orderType,
     setOrderType,
     takeawayNextQueue,
@@ -42,7 +40,6 @@ export const PesananBaruView: React.FC = () => {
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
   const [isSuccessSent, setIsSuccessSent] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [showMultiTableSelector, setShowMultiTableSelector] = useState(false);
 
   // Kunci scroll halaman latar saat bottom sheet pesanan di mobile terbuka
   useLockBodyScroll(mobileDrawerOpen);
@@ -86,35 +83,67 @@ export const PesananBaruView: React.FC = () => {
   // Modal edit catatan per-item
   const [editingNoteItem, setEditingNoteItem] = useState<{ id: string; name: string; notes: string } | null>(null);
 
+  // Meja 00 adalah meja virtual bawa pulang; jangan tampilkan sebagai pilihan dine-in.
+  const selectableTables = useMemo(
+    () => tables.filter((t) => t.number !== '00' && t.number !== '0'),
+    [tables],
+  );
+
   // Filter daftar menu
-  const filteredMenu = menuItems.filter((item) => {
-    const matchesSearch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.category.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredMenu = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return menuItems.filter((item) => {
+      const matchesSearch =
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q);
 
-    if (!matchesSearch) return false;
+      if (!matchesSearch) return false;
 
-    if (activeCategory === 'Semua') return true;
-    if (activeCategory === 'Favorit') return Boolean(item.isFavorite || item.isRecommended);
-    return item.category === activeCategory;
-  });
+      if (activeCategory === 'Semua') return true;
+      if (activeCategory === 'Favorit') return Boolean(item.isFavorite || item.isRecommended);
+      return item.category === activeCategory;
+    });
+  }, [menuItems, searchQuery, activeCategory]);
+
+  const cartByItemId = useMemo(
+    () => new Map(cartItems.map((ci) => [ci.menuItem.id, ci])),
+    [cartItems],
+  );
 
   // Kalkulasi total biaya pesanan (Modular Pajak, Layanan, & Pembulatan)
-  const totalItemCount = cartItems.reduce((acc, curr) => acc + curr.quantity, 0);
-
   const enableService = storeSettings?.enableServiceCharge ?? true;
   const enableTax = storeSettings?.enableTax ?? true;
-  const { subtotal, service: serviceCharge, tax: pb1Tax, total: grandTotal } = bill(
-    cartItems.reduce((acc, curr) => acc + curr.menuItem.price * curr.quantity, 0),
-    {
+  const { totalItemCount, subtotal, serviceCharge, pb1Tax, grandTotal } = useMemo(() => {
+    let itemCount = 0;
+    let rawSub = 0;
+    for (const curr of cartItems) {
+      itemCount += curr.quantity;
+      rawSub += curr.menuItem.price * curr.quantity;
+    }
+    const res = bill(rawSub, {
       enableService,
       serviceRate: storeSettings?.serviceChargeRate ?? 5,
       enableTax,
       taxRate: storeSettings?.taxRate ?? 10,
       roundingRule: storeSettings?.roundingRule,
-    },
-  );
+    });
+    return {
+      totalItemCount: itemCount,
+      subtotal: res.subtotal,
+      serviceCharge: res.service,
+      pb1Tax: res.tax,
+      grandTotal: res.total,
+    };
+  }, [
+    cartItems,
+    enableService,
+    enableTax,
+    storeSettings?.serviceChargeRate,
+    storeSettings?.taxRate,
+    storeSettings?.roundingRule,
+  ]);
 
   const handleKirimKitchen = async () => {
     if (cartItems.length === 0 || isSending || sendingRef.current || storeSettings.forceClose) return;
@@ -182,7 +211,7 @@ export const PesananBaruView: React.FC = () => {
       {/* Target Meja / Antrean Bungkus */}
       <div className="pb-3 border-b border-[#ebe8e3]">
         {orderType === 'dine_in' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-start">
             {/* Dropdown Meja Utama */}
             <div>
               <label htmlFor="order-table" className="text-[10px] text-[#847374] block mb-0.5 h-4 leading-4 truncate whitespace-nowrap">
@@ -194,7 +223,10 @@ export const PesananBaruView: React.FC = () => {
                 onChange={(e) => setOrderTableNumber(e.target.value)}
                 className="w-full bg-[#fcf9f4] border border-[#ebe8e3] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#1c1c19] outline-none cursor-pointer focus:border-[#3d1018]"
               >
-                {tables.map((t) => (
+                {selectableTables.length === 0 && (
+                  <option value="">Belum ada meja</option>
+                )}
+                {selectableTables.map((t) => (
                   <option key={t.number} value={t.number}>
                     Meja {t.number}
                   </option>
@@ -214,6 +246,25 @@ export const PesananBaruView: React.FC = () => {
                 onChange={(e) => setOrderCustomerName(e.target.value)}
                 placeholder="Nama pemesan..."
                 className="w-full bg-[#fcf9f4] border border-[#ebe8e3] rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#1c1c19] outline-none focus:border-[#3d1018]"
+              />
+            </div>
+
+            {/* Jumlah Tamu */}
+            <div>
+              <label htmlFor="order-guests" className="text-[10px] text-[#847374] block mb-0.5 h-4 leading-4 truncate whitespace-nowrap">
+                Jumlah Tamu
+              </label>
+              <input
+                id="order-guests"
+                type="number"
+                min={1}
+                max={50}
+                value={orderGuestCount}
+                onChange={(e) => {
+                  const n = parseInt(e.target.value, 10);
+                  setOrderGuestCount(Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : 1);
+                }}
+                className="w-full bg-[#fcf9f4] border border-[#ebe8e3] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#1c1c19] outline-none focus:border-[#3d1018] tabular-nums"
               />
             </div>
           </div>
@@ -574,7 +625,7 @@ export const PesananBaruView: React.FC = () => {
               </div>
             ) : (
               filteredMenu.map((item) => {
-                const cartEntry = cartItems.find((ci) => ci.menuItem.id === item.id);
+                const cartEntry = cartByItemId.get(item.id);
                 const quantity = cartEntry ? cartEntry.quantity : 0;
                 const isOut = item.isAvailable === false;
 

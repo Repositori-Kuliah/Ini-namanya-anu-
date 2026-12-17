@@ -13,12 +13,13 @@ export type PaidRow = {
   subtotal: number;
   serviceFee: number;
   tax: number;
+  items: { name: string; quantity: number; price: number }[];
 };
 
 export const fetchPaid = async (from: string, to: string, method = 'all', opts: BillOptions = {}): Promise<PaidRow[]> => {
   let q = supabase
     .from('payments')
-    .select('method,amount,paid_at,orders(order_number,order_source,order_status,note,table_sessions(is_takeaway,tables(table_number,area),orders(order_number,order_status,order_items(unit_price,quantity))))')
+    .select('method,amount,paid_at,orders(order_number,order_source,order_status,note,order_items(product_name,unit_price,quantity),table_sessions(is_takeaway,tables(table_number,area),orders(order_number,order_status,order_items(product_name,unit_price,quantity))))')
     .eq('status', 'paid')
     .gte('paid_at', from + 'T00:00:00+07:00')
     .lte('paid_at', to + 'T23:59:59.999+07:00')
@@ -31,11 +32,17 @@ export const fetchPaid = async (from: string, to: string, method = 'all', opts: 
     const sessionOrders: any[] = (p.orders?.table_sessions?.orders ?? []).filter((o: any) =>
       isLiveOrderStatus(o.order_status),
     );
-    const itemsSubtotal = sessionOrders
-      .flatMap((o: any) => o.order_items || [])
-      .reduce((acc: number, i: any) => acc + Number(i.unit_price) * Number(i.quantity), 0);
+    const itemOrders: any[] = sessionOrders.length ? sessionOrders : (p.orders ? [p.orders] : []);
+    const items = itemOrders.flatMap((o: any) =>
+      (o.order_items || []).map((i: any) => ({
+        name: String(i.product_name || 'Menu'),
+        quantity: Number(i.quantity) || 0,
+        price: Number(i.unit_price) || 0,
+      })),
+    );
+    const itemsSum = items.reduce((acc, i) => acc + i.price * i.quantity, 0);
     const amount = Number(p.amount);
-    const subtotal = itemsSubtotal > 0 ? itemsSubtotal : subtotalOf(amount, opts);
+    const subtotal = itemsSum > 0 ? itemsSum : subtotalOf(amount, opts);
     const { service: serviceFee, tax } = splitFees(amount, subtotal, opts);
     const sess = p.orders?.table_sessions;
     const isTakeaway =
@@ -54,6 +61,7 @@ export const fetchPaid = async (from: string, to: string, method = 'all', opts: 
       subtotal,
       serviceFee,
       tax,
+      items,
     };
   });
 };

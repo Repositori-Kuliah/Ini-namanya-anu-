@@ -22,5 +22,3 @@ export const resetToRealSupabase = () => {
   }
 };
 
-/** Alamat dasar untuk URL QR meja (resilien terhadap SSR dan client-side rendering). */
-

@@ -9,7 +9,9 @@ import {
   bill,
   isLiveOrderStatus,
   itemsSubtotal,
+  nextTakeawayQueueLabel,
   padTableNumber,
+  safeErrorMessage,
   sanitizeImageUrl,
   splitFees,
   subtotalOf,
@@ -169,6 +171,15 @@ const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, AppView[]> = {
 };
 const isViewAllowed = (role: UserRole, view: AppView) => ALLOWED_VIEWS_BY_ROLE[role]?.includes(view) ?? false;
 
+const DRINK_CAT_KEYWORDS = ['minum', 'teh', 'kopi', 'wedang', 'jus', 'bar', 'beverage', 'drink'];
+const DRINK_NAME_REGEX = /^(es|teh|kopi|sinom|jus|air mineral|wedang|degan|soda|lemon|matcha|latte|cappuccino|espresso|cola|mocktail)\b/;
+const isDrinkCategoryOrItem = (catName: string, prodName: string) => {
+  const c = (catName || '').toLowerCase().trim();
+  const p = (prodName || '').toLowerCase().trim();
+  if (c && c !== '-') return DRINK_CAT_KEYWORDS.some((k) => c.includes(k));
+  return DRINK_NAME_REGEX.test(p);
+};
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<StaffUser>(GUEST_USER);
   const [currentRole, setCurrentRoleState] = useState<UserRole>('kasir');
@@ -240,16 +251,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [receiptModalData, setReceiptModalData] = useState<BillItem | null>(null);
 
   // Penomoran antrean bungkus mandiri otomatis (Antrean 01, Antrean 02, dst.)
+  // Sertakan sesi yang masih terbuka DAN pembayaran takeaway hari ini, supaya nomor
+  // antrean tidak terulang setelah sesi sebelumnya ditutup karena sudah dibayar.
+  // (Penomoran atomik lintas perangkat akan dipindahkan ke server pada pembaruan berikutnya.)
   const takeawayNextQueue = useMemo(() => {
-    const activeTakeaways = sessions.filter(
-      (s) => s.is_takeaway || s.takeaway_queue || s.orders?.some((o: any) => o.note?.includes('[BAWA PULANG]'))
-    );
-    const maxNum = activeTakeaways.reduce((max, s) => {
-      const n = parseInt(String(s.takeaway_queue || '').replace(/\D/g, ''), 10);
-      return Number.isFinite(n) ? Math.max(max, n) : max;
-    }, 0);
-    return `Antrean ${String(maxNum + 1).padStart(2, '0')}`;
-  }, [sessions]);
+    const used: (string | null | undefined)[] = [];
+    for (const s of sessions) {
+      if (s.is_takeaway || s.takeaway_queue) used.push(s.takeaway_queue);
+    }
+    for (const p of payments) {
+      const s = p.orders?.table_sessions;
+      if (s?.is_takeaway || s?.takeaway_queue) used.push(s.takeaway_queue);
+    }
+    return nextTakeawayQueueLabel(used);
+  }, [sessions, payments]);
 
   // Store Settings (persisten di localStorage)
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => {
@@ -474,10 +489,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentUserRef = useRef<StaffUser>(GUEST_USER);
   currentUserRef.current = currentUser;
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showToast = useCallback((message: string, type: 'success' | 'info' | 'warning' | 'error' = 'info') => {
     const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ id, message, type });
-    setTimeout(() => setToast((c) => (c?.id === id ? null : c)), 2800);
+    toastTimerRef.current = setTimeout(() => setToast((c) => (c?.id === id ? null : c)), 2800);
+  }, []);
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
 
   const showToastRef = useRef(showToast);
@@ -747,10 +767,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Sesi berakhir. Sampai jumpa!');
   };
   // hanya admin & owner yang boleh "melihat sebagai" peran lain (pratinjau tampilan)
-  const setCurrentRole = (r: UserRole) => { if (currentUser.role === 'admin' || currentUser.role === 'owner') setCurrentRoleState(r); };
-  const updateCurrentUserName = (name: string) => {
+  const setCurrentRole = useCallback((r: UserRole) => {
+    if (currentUser.role === 'admin' || currentUser.role === 'owner') setCurrentRoleState(r);
+  }, [currentUser.role]);
+  const updateCurrentUserName = useCallback((name: string) => {
     setCurrentUser((prev) => ({ ...prev, name }));
-  };
+  }, []);
 
   // Enforser batas sesi 24 jam saat tab dibiarkan terbuka terus
   useEffect(() => {
@@ -812,7 +834,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         const table = payload?.table;
-        if (['products', 'categories', 'tables', 'ingredients'].includes(table)) {
+        if (['products', 'categories', 'tables', 'ingredients', 'store_settings'].includes(table)) {
           loadMasterData();
         }
         refreshDynamic();
@@ -820,7 +842,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const ch = supabase.channel('pos-mutations-live');
-    ['orders', 'order_items', 'payments', 'table_sessions', 'service_requests', 'products', 'tables', 'ingredients'].forEach((t) =>
+    ['orders', 'order_items', 'payments', 'table_sessions', 'service_requests', 'products', 'categories', 'tables', 'ingredients', 'store_settings'].forEach((t) =>
       ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, handleRealtimeChange));
     ch.subscribe();
 
@@ -843,9 +865,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Interval pembaruan menit diubah ke 30 detik (bukan setiap 1 detik) untuk efisiensi CPU & render
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30000);
+    if (!isLoggedIn) return;
+    const t = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        setNow(Date.now());
+      }
+    }, 30000);
     return () => clearInterval(t);
-  }, []);
+  }, [isLoggedIn]);
 
   // ---------- turunan: menu ----------
   const productCategory = useMemo(() => new Map(products.map((p) => [p.product_id, p.categories?.name as string])), [products]);
@@ -870,6 +897,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }), [storeSettings]);
 
   // ---------- turunan: meja, tagihan, tiket dapur ----------
+  const tableById = useMemo(() => new Map(rawTables.map((t) => [t.table_id, t])), [rawTables]);
+  const sessionByTableId = useMemo(() => {
+    const map = new Map<number, any>();
+    for (const s of sessions) {
+      if (!map.has(s.table_id)) map.set(s.table_id, s);
+    }
+    return map;
+  }, [sessions]);
+  const checkoutReqByTableId = useMemo(() => {
+    const map = new Map<number, any>();
+    for (const r of requests) {
+      if (r.kind === 'checkout' && !map.has(r.table_id)) map.set(r.table_id, r);
+    }
+    return map;
+  }, [requests]);
+
   const tables: TableItem[] = useMemo(() => {
     // Deduplikasi rawTables berdasarkan table_number agar tidak ada baris ganda
     const seen = new Set<string>();
@@ -881,7 +924,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     return uniqueRawTables.map((t) => {
-      const s = sessions.find((x) => x.table_id === t.table_id);
+      const s = sessionByTableId.get(t.table_id);
       const base: TableItem = {
         id: `tbl-${pad(t.table_number)}`, dbId: t.table_id, number: pad(t.table_number),
         capacity: 4, area: 'Ruang Restoran', status: 'kosong', statusLabel: 'Tersedia',
@@ -890,12 +933,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const live = (s.orders || []).filter((o: any) => isLiveOrderStatus(o.order_status));
       const drafts = (s.orders || []).filter((o: any) => o.order_status === 'draft');
       const shown = live.length ? live : drafts;
-      const req = requests.find(
-        (r) =>
-          r.table_id === t.table_id &&
-          r.kind === 'checkout' &&
-          (!s.opened_at || new Date(r.created_at) >= new Date(s.opened_at)),
-      );
+      const candidateReq = checkoutReqByTableId.get(t.table_id);
+      const req =
+        candidateReq && (!s.opened_at || new Date(candidateReq.created_at) >= new Date(s.opened_at))
+          ? candidateReq
+          : undefined;
       const has = (st: string) => live.find((o: any) => o.order_status === st);
       let status: TableStatus; let info = `Sejak ${hhmm(s.opened_at)}`;
       if (!live.length && !drafts.length) status = 'terisi';
@@ -928,18 +970,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const bills: BillItem[] = useMemo(() => sessions.flatMap((s) => {
     const live = (s.orders || []).filter((o: any) => isLiveOrderStatus(o.order_status));
     if (!live.length) return [];
-    const t = rawTables.find((x) => x.table_id === s.table_id);
+    const t = tableById.get(s.table_id);
     const { subtotal, service: serviceFee, tax, total } = bill(
       live.map((o: any) => itemsSubtotal(o.order_items)).reduce((acc: number, val: number) => acc + val, 0),
       billOpts,
     );
 
-    const req = requests.find(
-      (r) =>
-        r.table_id === s.table_id &&
-        r.kind === 'checkout' &&
-        (!s.opened_at || new Date(r.created_at) >= new Date(s.opened_at)),
-    );
+    const candidateReq = checkoutReqByTableId.get(s.table_id);
+    const req =
+      candidateReq && (!s.opened_at || new Date(candidateReq.created_at) >= new Date(s.opened_at))
+        ? candidateReq
+        : undefined;
     const rawItems: OrderItemSummary[] = live.flatMap((o: any) => (o.order_items || []).map((i: any) => ({
       name: i.product_name, quantity: i.quantity, price: Number(i.unit_price), notes: i.note || undefined,
       orderItemId: i.order_item_id, orderId: o.order_id })));
@@ -1008,17 +1049,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }).sort((a, b) => (a.status === b.status ? 0 : a.status === 'minta_checkout' ? -1 : 1)), [sessions, rawTables, requests, billOpts]);
   const selectedBill = bills.find((b) => b.id === selectedBillId) || bills[0];
 
-  // Deteksi stasiun item: Dapur Utama (Makanan) vs Bar Minuman
-  const isDrinkCategoryOrItem = (catName: string, prodName: string) => {
-    const c = (catName || '').toLowerCase().trim();
-    const p = (prodName || '').toLowerCase().trim();
-    const drinkCatKeywords = ['minum', 'teh', 'kopi', 'wedang', 'jus', 'bar', 'beverage', 'drink'];
-    if (c && c !== '-') return drinkCatKeywords.some((k) => c.includes(k));
-    return /^(es|teh|kopi|sinom|jus|air mineral|wedang|degan|soda|lemon|matcha|latte|cappuccino|espresso|cola|mocktail)\b/.test(p);
-  };
-
   const kitchenTickets: KitchenTicket[] = useMemo(() => sessions.flatMap((s) => {
-    const t = rawTables.find((x) => x.table_id === s.table_id);
+    const t = tableById.get(s.table_id);
     const tableNumberStr = `Meja ${pad(t?.table_number ?? '?')}`;
 
     // Hanya tampilkan pesanan yang sudah resmi diverifikasi & dikonfirmasi ke dapur.
@@ -1173,44 +1205,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const lowStockIngredients = rawIngredients.filter((i) => i.currentStock <= i.minimumStock);
 
-  // nilai default pilihan meja setelah data masuk
+  // nilai default pilihan meja setelah data masuk.
+  // Meja virtual "00" adalah penanda bawa pulang dan TIDAK boleh menjadi target dine-in.
   useEffect(() => {
     if (!tables.length) return;
-    if (!tables.some((t) => t.number === selectedTableId)) setSelectedTableId(tables[0].number);
-    if (!tables.some((t) => t.number === orderTableNumber)) setOrderTableNumber(tables[0].number);
+    const dineInTables = tables.filter((t) => t.number !== '00' && t.number !== '0');
+    const fallback = dineInTables[0]?.number ?? '';
+    if (!dineInTables.some((t) => t.number === selectedTableId)) setSelectedTableId(fallback);
+    if (!dineInTables.some((t) => t.number === orderTableNumber)) setOrderTableNumber(fallback);
   }, [tables]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- aksi: meja ----------
   const run = async (p: PromiseLike<{ error: any }>, ok?: string) => {
     const { error } = await p;
-    if (error) { showToast(error.message, 'warning'); return false; }
+    if (error) { showToast(safeErrorMessage(error), 'warning'); return false; }
     if (ok) showToast(ok, 'success');
     await refresh();
     return true;
   };
   const updateTable = async (t: TableItem, newStatus?: TableStatus): Promise<boolean> => {
     try {
-      const num = parseInt(t.number, 10);
-      if (t.dbId && !isNaN(num)) {
-        const { error: tErr } = await supabase.from('tables').update({ table_number: num }).eq('table_id', t.dbId);
-        if (tErr) {
-          showToast('Gagal memperbarui nomor meja: ' + tErr.message, 'warning');
+      const targetStatus = newStatus || t.status;
+      const activeSession = t.dbId ? sessions.find((s) => s.table_id === t.dbId) : undefined;
+
+      // Validasi SEBELUM mengubah nomor meja agar form tidak setengah tersimpan.
+      if (t.dbId && targetStatus === 'kosong' && activeSession) {
+        const liveOrders = (activeSession.orders || []).filter((o: any) => isLiveOrderStatus(o.order_status));
+        if (liveOrders.length > 0) {
+          showToast(
+            `Meja ${t.number} masih memiliki ${liveOrders.length} pesanan aktif. Batalkan pesanan terlebih dahulu sebelum mengosongkan meja.`,
+            'warning',
+          );
           return false;
         }
       }
 
-      const targetStatus = newStatus || t.status;
+      const num = parseInt(t.number, 10);
+      if (t.dbId && !isNaN(num)) {
+        const { error: tErr } = await supabase.from('tables').update({ table_number: num }).eq('table_id', t.dbId);
+        if (tErr) {
+          showToast('Gagal memperbarui nomor meja: ' + safeErrorMessage(tErr), 'warning');
+          return false;
+        }
+      }
+
       if (t.dbId) {
         if (targetStatus === 'kosong') {
-          // Tutup sesi aktif jika ada
-          const { error: sErr } = await supabase
-            .from('table_sessions')
-            .update({ closed_at: new Date().toISOString() })
-            .eq('table_id', t.dbId)
-            .is('closed_at', null);
-          if (sErr) {
-            showToast('Gagal mengubah status meja: ' + sErr.message, 'warning');
-            return false;
+          // Tutup sesi aktif jika ada; pesanan aktif sudah divalidasi di atas.
+          if (activeSession) {
+            const { data: voidRes, error: sErr } = await supabase.rpc('pos_void_table_session', {
+              p_session_id: activeSession.session_id,
+              p_cancel_orders: true,
+            });
+            if (sErr || voidRes?.error) {
+              showToast('Gagal mengubah status meja: ' + safeErrorMessage(sErr || voidRes?.error), 'warning');
+              return false;
+            }
           }
         } else if (targetStatus === 'terisi') {
           // Cek apakah sudah ada sesi aktif
@@ -1231,7 +1281,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 is_takeaway: false,
               });
             if (insErr) {
-              showToast('Gagal membuat sesi aktif: ' + insErr.message, 'warning');
+              showToast('Gagal membuat sesi aktif: ' + safeErrorMessage(insErr), 'warning');
               return false;
             }
           }
@@ -1242,7 +1292,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast(`Pengaturan Meja ${t.number} berhasil diperbarui`, 'success');
       return true;
     } catch (err: any) {
-      showToast('Gagal memperbarui meja: ' + (err?.message || 'Coba lagi beberapa saat.'), 'warning');
+      showToast('Gagal memperbarui meja: ' + safeErrorMessage(err), 'warning');
       return false;
     }
   };
@@ -1261,17 +1311,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const clearTableSession = async (tableNumberOrSessionId: string | number) => {
     const target = tables.find((t) => t.number === String(tableNumberOrSessionId) || t.sessionId === Number(tableNumberOrSessionId));
     const targetSessionId = target?.sessionId || (typeof tableNumberOrSessionId === 'number' ? tableNumberOrSessionId : undefined);
-    if (targetSessionId) {
-      const { data, error } = await supabase.rpc('pos_void_table_session', {
-        p_session_id: targetSessionId,
-        p_cancel_orders: false,
-      });
-      if (error || data?.error) {
-        showToast('Gagal mengosongkan meja: ' + (error?.message || data?.error), 'warning');
-        return;
-      }
-      setSessions((prev) => prev.filter((s) => s.session_id !== targetSessionId));
+    if (!targetSessionId) {
+      showToast('Tidak ada sesi aktif pada meja ini.', 'info');
+      return;
     }
+
+    // Jangan pernah menutup sesi yang masih punya pesanan aktif: tiket dapur akan
+    // hilang sementara makanan masih diproses. Kasir harus membatalkan pesanan dulu.
+    const activeSession = sessions.find((s) => s.session_id === targetSessionId);
+    const liveOrders = (activeSession?.orders || []).filter((o: any) => isLiveOrderStatus(o.order_status));
+    if (liveOrders.length > 0) {
+      showToast(
+        `Meja ${target?.number || tableNumberOrSessionId} masih memiliki ${liveOrders.length} pesanan aktif. Batalkan seluruh pesanan terlebih dahulu.`,
+        'warning',
+      );
+      return;
+    }
+
+    const { data, error } = await supabase.rpc('pos_void_table_session', {
+      p_session_id: targetSessionId,
+      p_cancel_orders: true,
+    });
+    if (error || data?.error) {
+      showToast('Gagal mengosongkan meja: ' + safeErrorMessage(error || data?.error), 'warning');
+      return;
+    }
+    setSessions((prev) => prev.filter((s) => s.session_id !== targetSessionId));
     showToast(`Meja ${target?.number || tableNumberOrSessionId} berhasil dikosongkan`, 'success');
   };
 
@@ -1285,7 +1350,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         p_cancel_orders: true,
       });
       if (error || data?.error) {
-        showToast('Gagal membatalkan pesanan meja: ' + (error?.message || data?.error), 'warning');
+        showToast('Gagal membatalkan pesanan meja: ' + safeErrorMessage(error || data?.error), 'warning');
         return;
       }
       setSessions((prev) => prev.filter((s) => s.session_id !== targetSessionId));
@@ -1320,12 +1385,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         p_qty_to_void: cancelQty,
       });
       if (error || data?.error) {
-        showToast('Gagal menghapus item: ' + (error?.message || data?.error), 'warning');
+        showToast('Gagal menghapus item: ' + safeErrorMessage(error || data?.error), 'warning');
         return;
       }
       await refreshDynamic();
     } catch (e: any) {
-      showToast('Gagal menghapus item: ' + (e?.message || 'Koneksi bermasalah'), 'warning');
+      showToast('Gagal menghapus item: ' + safeErrorMessage(e, 'Koneksi bermasalah'), 'warning');
       return;
     }
 
@@ -1334,22 +1399,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // ---------- aksi: keranjang & pesanan staf ----------
-  const addToCart = (item: MenuItem, qty = 1, notes = '') => {
+  const addToCart = useCallback((item: MenuItem, qty = 1, notes = '') => {
     setCartItems((prev) => {
       const i = prev.findIndex((c) => c.menuItem.id === item.id);
       if (i >= 0) return prev.map((c, k) => (k === i ? { ...c, quantity: c.quantity + qty, notes: notes || c.notes } : c));
       return [...prev, { menuItem: item, quantity: qty, notes }];
     });
     showToast(`${item.name} ditambahkan`);
-  };
-  const removeFromCart = (id: string) => setCartItems((p) => p.filter((c) => c.menuItem.id !== id));
-  const updateCartQuantity = (id: string, d: number) =>
-    setCartItems((p) => p.map((c) => (c.menuItem.id === id ? { ...c, quantity: c.quantity + d } : c)).filter((c) => c.quantity > 0));
-  const updateCartItemNotes = (id: string, notes: string) => {
+  }, [showToast]);
+  const removeFromCart = useCallback((id: string) => setCartItems((p) => p.filter((c) => c.menuItem.id !== id)), []);
+  const updateCartQuantity = useCallback((id: string, d: number) =>
+    setCartItems((p) => p.map((c) => (c.menuItem.id === id ? { ...c, quantity: c.quantity + d } : c)).filter((c) => c.quantity > 0)), []);
+  const updateCartItemNotes = useCallback((id: string, notes: string) => {
     setCartItems((p) => p.map((c) => (c.menuItem.id === id ? { ...c, notes } : c)));
     showToast('Catatan menu diperbarui');
-  };
-  const clearCart = () => setCartItems([]);
+  }, [showToast]);
+  const clearCart = useCallback(() => setCartItems([]), []);
 
   const submitStaffOrder = async (draft: boolean): Promise<boolean> => {
     if (storeSettings.forceClose) {
@@ -1361,8 +1426,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const isTakeaway = orderType === 'takeaway';
 
     const tbl = tables.find((t) => t.number === orderTableNumber);
-    if (!isTakeaway && !tbl?.dbId) {
-      showToast('Pilih meja terlebih dahulu untuk makan di tempat.', 'warning');
+    if (!isTakeaway && (!tbl?.dbId || tbl.number === '00')) {
+      showToast('Pilih meja makan terlebih dahulu (meja 00 khusus bawa pulang).', 'warning');
       return false;
     }
 
@@ -1389,8 +1454,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     if (rpcErr || rpcRes?.error) {
-      const msg = rpcErr?.message || rpcRes?.error || 'Error';
-      showToast('Gagal menyimpan pesanan: ' + msg, 'warning');
+      showToast('Gagal menyimpan pesanan: ' + safeErrorMessage(rpcErr || rpcRes?.error), 'warning');
       return false;
     }
 
@@ -1461,7 +1525,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       if (rpcErr || rpcRes?.error) {
-        showToast('Gagal mencatat pembayaran: ' + (rpcErr?.message || rpcRes?.error), 'warning');
+        showToast('Gagal mencatat pembayaran: ' + safeErrorMessage(rpcErr || rpcRes?.error), 'warning');
         return false;
       }
 
@@ -1696,27 +1760,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return await run(supabase.from('ingredients').delete().eq('ingredient_id', Number(ingredientId)), 'Bahan baku berhasil dihapus');
   };
 
+  const closeReceiptModal = useCallback(() => setReceiptModalData(null), []);
+
+  const contextValue = useMemo(() => ({
+    currentUser, currentRole, setCurrentRole, updateCurrentUserName, isLoggedIn, authLoading, dataReady, login, logout,
+    activeView, setActiveView, viewportMode, setViewportMode, outletName, setOutletName,
+    tables, selectedTableId, setSelectedTableId, updateTable, addTable, deleteTable, clearTableSession, voidOrderItem, voidTableOrder,
+    cartItems, orderType, setOrderType, takeawayNextQueue, orderTableNumber, setOrderTableNumber, orderSecondaryTables, setOrderSecondaryTables,
+    orderCustomerName, setOrderCustomerName, orderGuestCount, setOrderGuestCount,
+    kitchenGeneralNote, setKitchenGeneralNote, addToCart, removeFromCart, updateCartQuantity, updateCartItemNotes, clearCart,
+    sendOrderToKitchen, saveDraftOrder,
+    bills, selectedBillId, setSelectedBillId, selectedBill, settlePayment,
+    menuItems, menuCategories, updateMenuItem, addMenuItem, deleteMenuItem, toggleMenuItemAvailability,
+    rawIngredients, lowStockIngredients, updateIngredientStock, restockIngredient, updateIngredientMinimum, addRawIngredient, deleteRawIngredient,
+    dismissStockWarning, setDismissStockWarning,
+    kitchenTickets, advanceTicketStatus, completeKitchenTicket, markKitchenItemsDone, transactions, recentReceipts,
+    toast, showToast, receiptModalData, openReceiptModal: setReceiptModalData, closeReceiptModal,
+    desktopSidebarOpen, setDesktopSidebarOpen, toggleDesktopSidebar,
+    storeSettings, updateStoreSettings,
+    cashierShift, openCashierShift, closeCashierShift,
+    playDingSound,
+    refresh, isOnline,
+  }), [
+    currentUser, currentRole, setCurrentRole, updateCurrentUserName, isLoggedIn, authLoading, dataReady,
+    activeView, setActiveView, viewportMode, outletName,
+    tables, selectedTableId,
+    cartItems, orderType, takeawayNextQueue, orderTableNumber, orderSecondaryTables,
+    orderCustomerName, orderGuestCount, kitchenGeneralNote,
+    addToCart, removeFromCart, updateCartQuantity, updateCartItemNotes, clearCart,
+    bills, selectedBillId, selectedBill,
+    menuItems, menuCategories,
+    rawIngredients, lowStockIngredients, dismissStockWarning,
+    kitchenTickets, transactions, recentReceipts,
+    toast, showToast, receiptModalData, closeReceiptModal,
+    desktopSidebarOpen, toggleDesktopSidebar,
+    storeSettings, updateStoreSettings,
+    cashierShift, openCashierShift, closeCashierShift,
+    playDingSound, refresh, refreshDynamic, isOnline,
+    rawTables, sessions, requests, products, categories, payments,
+  ]);
+
   return (
-    <AppContext.Provider value={{
-      currentUser, currentRole, setCurrentRole, updateCurrentUserName, isLoggedIn, authLoading, dataReady, login, logout,
-      activeView, setActiveView, viewportMode, setViewportMode, outletName, setOutletName,
-      tables, selectedTableId, setSelectedTableId, updateTable, addTable, deleteTable, clearTableSession, voidOrderItem, voidTableOrder,
-      cartItems, orderType, setOrderType, takeawayNextQueue, orderTableNumber, setOrderTableNumber, orderSecondaryTables, setOrderSecondaryTables,
-      orderCustomerName, setOrderCustomerName, orderGuestCount, setOrderGuestCount,
-      kitchenGeneralNote, setKitchenGeneralNote, addToCart, removeFromCart, updateCartQuantity, updateCartItemNotes, clearCart,
-      sendOrderToKitchen, saveDraftOrder,
-      bills, selectedBillId, setSelectedBillId, selectedBill, settlePayment,
-      menuItems, menuCategories, updateMenuItem, addMenuItem, deleteMenuItem, toggleMenuItemAvailability,
-      rawIngredients, lowStockIngredients, updateIngredientStock, restockIngredient, updateIngredientMinimum, addRawIngredient, deleteRawIngredient,
-      dismissStockWarning, setDismissStockWarning,
-      kitchenTickets, advanceTicketStatus, completeKitchenTicket, markKitchenItemsDone, transactions, recentReceipts,
-      toast, showToast, receiptModalData, openReceiptModal: setReceiptModalData, closeReceiptModal: () => setReceiptModalData(null),
-      desktopSidebarOpen, setDesktopSidebarOpen, toggleDesktopSidebar,
-      storeSettings, updateStoreSettings,
-      cashierShift, openCashierShift, closeCashierShift,
-      playDingSound,
-      refresh, isOnline,
-    }}>
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   );

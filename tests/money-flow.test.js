@@ -17,6 +17,7 @@ import {
   escapeCsvCell,
   isLiveOrderStatus,
   itemsSubtotal,
+  nextTakeawayQueueLabel,
   padTableNumber,
   sanitizeImageUrl,
   splitFees,
@@ -100,6 +101,13 @@ test('padTableNumber(): meja 00 (takeaway) tidak bertabrakan dengan Meja 01', ()
   assert.equal(padTableNumber(1), '01');
   assert.equal(padTableNumber(-1), '--');
   assert.equal(padTableNumber('?'), '--');
+});
+
+test('nextTakeawayQueueLabel(): tidak mengulang nomor antrean yang sudah terpakai', () => {
+  assert.equal(nextTakeawayQueueLabel([]), 'Antrean 01');
+  assert.equal(nextTakeawayQueueLabel(['Antrean 01']), 'Antrean 02');
+  assert.equal(nextTakeawayQueueLabel(['Antrean 01', 'Antrean 07']), 'Antrean 08');
+  assert.equal(nextTakeawayQueueLabel(['03', null, undefined, 'bukan angka']), 'Antrean 04');
 });
 
 test('escapeCsvCell() & toCsv(): aman untuk kode # dan koma/kutip', () => {

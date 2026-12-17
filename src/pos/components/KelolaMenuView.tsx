@@ -58,6 +58,10 @@ const KelolaMenuViewInner: React.FC = () => {
       showToast('Harap pilih file gambar raster (JPG, PNG, WebP, GIF)', 'warning');
       return;
     }
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Ukuran gambar maksimal 2 MB. Kompres gambar terlebih dahulu.', 'warning');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
       if (typeof e.target?.result === 'string') {
@@ -85,23 +89,27 @@ const KelolaMenuViewInner: React.FC = () => {
   );
 
   // --- Filter Logic: Menu ---
-  const filteredMenuItems = menuItems.filter((item) => {
-    const matchesSearch =
-      (item.name || '').toLowerCase().includes(searchMenuQuery.toLowerCase()) ||
-      (item.code || '').toLowerCase().includes(searchMenuQuery.toLowerCase());
-    if (!matchesSearch) return false;
+  const filteredMenuItems = useMemo(() => {
+    const q = searchMenuQuery.toLowerCase();
+    return menuItems.filter((item) => {
+      const matchesSearch =
+        !q ||
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.code || '').toLowerCase().includes(q);
+      if (!matchesSearch) return false;
 
-    if (filterMenuCategory === 'Favorit') {
-      if (!item.isFavorite && !item.isRecommended) return false;
-    } else if (filterMenuCategory !== 'Semua' && item.category !== filterMenuCategory) {
-      return false;
-    }
+      if (filterMenuCategory === 'Favorit') {
+        if (!item.isFavorite && !item.isRecommended) return false;
+      } else if (filterMenuCategory !== 'Semua' && item.category !== filterMenuCategory) {
+        return false;
+      }
 
-    if (filterMenuAvailability === 'tersedia' && !item.isAvailable) return false;
-    if (filterMenuAvailability === 'habis' && item.isAvailable) return false;
+      if (filterMenuAvailability === 'tersedia' && !item.isAvailable) return false;
+      if (filterMenuAvailability === 'habis' && item.isAvailable) return false;
 
-    return true;
-  });
+      return true;
+    });
+  }, [menuItems, searchMenuQuery, filterMenuCategory, filterMenuAvailability]);
 
   // --- Handlers: Menu ---
   const handleOpenEdit = (item: MenuItem) => {

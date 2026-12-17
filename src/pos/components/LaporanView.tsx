@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { escapeCsvCell, today } from '../../lib/domain';
 import { fetchPaid } from '../../lib/report';
@@ -22,8 +22,18 @@ export const LaporanView: React.FC = () => {
   const [endDate, setEndDate] = useState(todayStr);
   const [methodFilter, setMethodFilter] = useState('Semua metode');
   const [typeFilter, setTypeFilter] = useState('Makan di Tempat & Bawa Pulang');
+
+  // Rentang yang benar-benar sudah dimuat. Filter tanggal/metode di atas adalah
+  // draft; angka ringkasan, grafik, dan tabel hanya boleh memakai state ini agar
+  // label periode tidak pernah berbeda dengan data yang ditampilkan.
+  const [appliedFrom, setAppliedFrom] = useState(todayStr);
+  const [appliedTo, setAppliedTo] = useState(todayStr);
+  const [appliedMethod, setAppliedMethod] = useState('Semua metode');
+
   const [customRangeTrx, setCustomRangeTrx] = useState<TransactionRecord[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [rangeError, setRangeError] = useState('');
+  const reqSeqRef = useRef(0);
 
   const getDaysAgo = (days: number): string => {
     const d = new Date();
@@ -32,8 +42,14 @@ export const LaporanView: React.FC = () => {
   };
 
   const applyDateRange = async (from: string, to: string, method = methodFilter, silent = false) => {
+    const seq = ++reqSeqRef.current;
     if (from === todayStr && to === todayStr && method === 'Semua metode') {
       setCustomRangeTrx(null);
+      setAppliedFrom(from);
+      setAppliedTo(to);
+      setAppliedMethod(method);
+      setRangeError('');
+      setIsLoading(false);
       return;
     }
     setIsLoading(true);
@@ -53,6 +69,7 @@ export const LaporanView: React.FC = () => {
         taxRate: storeSettings?.taxRate ?? 10,
         roundingRule: storeSettings?.roundingRule,
       });
+      if (seq !== reqSeqRef.current) return;
       if (rows && rows.length > 0) {
         const mapped: TransactionRecord[] = rows.map((r, idx) => {
           const hhmm = new Date(r.at)
@@ -70,18 +87,29 @@ export const LaporanView: React.FC = () => {
             tax: r.tax,
             total: r.total,
             status: 'Lunas',
+            items: r.items,
           };
         });
         setCustomRangeTrx(mapped);
       } else {
         setCustomRangeTrx([]);
       }
+      setAppliedFrom(from);
+      setAppliedTo(to);
+      setAppliedMethod(method);
+      setRangeError('');
       if (!silent) showToast(`Filter laporan diterapkan (${from} s/d ${to})`, 'success');
     } catch (e) {
+      if (seq !== reqSeqRef.current) return;
       console.warn('Laporan fetchPaid error:', e);
-      if (!silent) showToast('Memuat laporan lokal aktif', 'info');
+      setRangeError('Gagal memuat rentang tanggal. Data terakhir yang berhasil dimuat tetap ditampilkan.');
+      // Kembalikan input filter ke rentang yang benar-benar sedang ditampilkan.
+      setStartDate(appliedFrom);
+      setEndDate(appliedTo);
+      setMethodFilter(appliedMethod);
+      if (!silent) showToast('Gagal memuat rentang laporan. Coba lagi.', 'warning');
     } finally {
-      setIsLoading(false);
+      if (seq === reqSeqRef.current) setIsLoading(false);
     }
   };
 
@@ -97,31 +125,75 @@ export const LaporanView: React.FC = () => {
 
   const activeTransactions = customRangeTrx !== null ? customRangeTrx : transactions;
 
-  const filteredTransactions = activeTransactions.filter((t) => {
-    if (methodFilter !== 'Semua metode' && t.method !== methodFilter) return false;
-    const isTakeawayRow =
-      t.typeMeja.toLowerCase().includes('bawa pulang') ||
-      t.typeMeja.toLowerCase().includes('take away');
-    if (typeFilter === 'Makan di Tempat' && isTakeawayRow) return false;
-    if (typeFilter === 'Bawa Pulang' && !isTakeawayRow) return false;
-    return true;
-  });
+  const filteredTransactions = useMemo(() => {
+    return activeTransactions.filter((t) => {
+      if (appliedMethod !== 'Semua metode' && t.method !== appliedMethod) return false;
+      const isTakeawayRow =
+        t.typeMeja.toLowerCase().includes('bawa pulang') ||
+        t.typeMeja.toLowerCase().includes('take away');
+      if (typeFilter === 'Makan di Tempat' && isTakeawayRow) return false;
+      if (typeFilter === 'Bawa Pulang' && !isTakeawayRow) return false;
+      return true;
+    });
+  }, [activeTransactions, appliedMethod, typeFilter]);
 
-  const totalPenjualan = filteredTransactions.reduce((acc, t) => acc + t.total, 0);
-  const totalSubtotal = filteredTransactions.reduce((acc, t) => acc + t.subtotal, 0);
-  const totalPajak = filteredTransactions.reduce((acc, t) => acc + t.tax, 0);
-  const avgTransaksi = Math.round(totalPenjualan / (filteredTransactions.length || 1));
+  const {
+    totalPenjualan,
+    totalSubtotal,
+    totalPajak,
+    avgTransaksi,
+    tunaiTrx,
+    qrisTrx,
+    debitTrx,
+    tunaiTotal,
+    qrisTotal,
+    debitTotal,
+    tunaiPct,
+    qrisPct,
+    debitPct,
+  } = useMemo(() => {
+    let penjualan = 0;
+    let subtotal = 0;
+    let pajak = 0;
+    let tunaiSum = 0;
+    let qrisSum = 0;
+    let debitSum = 0;
+    const tunaiList: TransactionRecord[] = [];
+    const qrisList: TransactionRecord[] = [];
+    const debitList: TransactionRecord[] = [];
 
-  const tunaiTrx = filteredTransactions.filter((t) => t.method === 'Tunai');
-  const qrisTrx = filteredTransactions.filter((t) => t.method === 'QRIS');
-  const debitTrx = filteredTransactions.filter((t) => t.method === 'Kartu Debit');
-  const tunaiTotal = tunaiTrx.reduce((acc, t) => acc + t.total, 0);
-  const qrisTotal = qrisTrx.reduce((acc, t) => acc + t.total, 0);
-  const debitTotal = debitTrx.reduce((acc, t) => acc + t.total, 0);
+    for (const t of filteredTransactions) {
+      penjualan += t.total;
+      subtotal += t.subtotal;
+      pajak += t.tax;
+      if (t.method === 'Tunai') {
+        tunaiList.push(t);
+        tunaiSum += t.total;
+      } else if (t.method === 'QRIS') {
+        qrisList.push(t);
+        qrisSum += t.total;
+      } else if (t.method === 'Kartu Debit') {
+        debitList.push(t);
+        debitSum += t.total;
+      }
+    }
 
-  const tunaiPct = totalPenjualan ? Math.round((tunaiTotal / totalPenjualan) * 1000) / 10 : 0;
-  const qrisPct = totalPenjualan ? Math.round((qrisTotal / totalPenjualan) * 1000) / 10 : 0;
-  const debitPct = totalPenjualan ? Math.round((debitTotal / totalPenjualan) * 1000) / 10 : 0;
+    return {
+      totalPenjualan: penjualan,
+      totalSubtotal: subtotal,
+      totalPajak: pajak,
+      avgTransaksi: Math.round(penjualan / (filteredTransactions.length || 1)),
+      tunaiTrx: tunaiList,
+      qrisTrx: qrisList,
+      debitTrx: debitList,
+      tunaiTotal: tunaiSum,
+      qrisTotal: qrisSum,
+      debitTotal: debitSum,
+      tunaiPct: penjualan ? Math.round((tunaiSum / penjualan) * 1000) / 10 : 0,
+      qrisPct: penjualan ? Math.round((qrisSum / penjualan) * 1000) / 10 : 0,
+      debitPct: penjualan ? Math.round((debitSum / penjualan) * 1000) / 10 : 0,
+    };
+  }, [filteredTransactions]);
 
   const handleApplyFilter = () => applyDateRange(startDate, endDate, methodFilter, false);
 
@@ -159,7 +231,7 @@ export const LaporanView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Laporan_Rawon_Gusti_${startDate}_sd_${endDate}.csv`);
+    link.setAttribute('download', `Laporan_Rawon_Gusti_${appliedFrom}_sd_${appliedTo}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -176,12 +248,12 @@ export const LaporanView: React.FC = () => {
     const diffDays = Math.max(
       1,
       Math.round(
-        (new Date(endDate).getTime() - new Date(startDate).getTime()) /
+        (new Date(appliedTo).getTime() - new Date(appliedFrom).getTime()) /
           (1000 * 60 * 60 * 24)
       ) + 1
     );
 
-    const isDayMode = startDate === endDate;
+    const isDayMode = appliedFrom === appliedTo;
     const isWeekMode = !isDayMode && diffDays <= 7;
     const isMonthMode = !isDayMode && diffDays > 7 && diffDays <= 31;
 
@@ -232,8 +304,8 @@ export const LaporanView: React.FC = () => {
     if (isWeekMode) {
       // 2. 7 Hari
       const buckets: { label: string; dateStr: string; amount: number }[] = [];
-      const cur = new Date(`${startDate}T12:00:00+07:00`);
-      const end = new Date(`${endDate}T12:00:00+07:00`);
+      const cur = new Date(`${appliedFrom}T12:00:00+07:00`);
+      const end = new Date(`${appliedTo}T12:00:00+07:00`);
       while (cur <= end && buckets.length < 7) {
         const dStr = cur.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
         const dd = dStr.slice(8, 10);
@@ -315,8 +387,8 @@ export const LaporanView: React.FC = () => {
     return buckets;
   }, [
     filteredTransactions,
-    startDate,
-    endDate,
+    appliedFrom,
+    appliedTo,
     storeSettings?.openHour,
     storeSettings?.closeHour,
   ]);
@@ -377,7 +449,7 @@ export const LaporanView: React.FC = () => {
         </div>
 
         {/* Inputs */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-2.5 items-end text-xs pt-1 border-t border-[#ebe8e3]">
+        <div className="grid grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)] gap-2 sm:gap-2.5 items-end text-xs pt-1 border-t border-[#ebe8e3]">
           <div className="min-w-0">
             <label className="block text-[11px] font-semibold text-[#524344] mb-1 truncate">Tanggal Mulai</label>
             <CustomDatePicker
@@ -439,6 +511,15 @@ export const LaporanView: React.FC = () => {
         </div>
       </div>
 
+      {rangeError && (
+        <div
+          role="alert"
+          className="px-3.5 py-2.5 rounded-xl bg-[#ffdadc]/50 border border-[#ba1a1a]/30 text-[11px] font-semibold text-[#ba1a1a]"
+        >
+          {rangeError}
+        </div>
+      )}
+
       {/* 4 Compact Summary Metrics (Vertikal di Mobile, Horizontal di Desktop) */}
       <div className="grid grid-cols-1 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#ebe8e3] bg-white p-3 sm:p-3.5 rounded-xl border border-[#ebe8e3]">
         <div className="flex items-center justify-between sm:flex-col sm:items-start py-2.5 sm:py-0 sm:px-2 first:pt-0 sm:first:pt-0 last:pb-0 sm:last:pb-0">
@@ -480,7 +561,7 @@ export const LaporanView: React.FC = () => {
             <div>
               <h3 className="text-xs font-bold text-[#1c1c19] uppercase tracking-wider">Tren Penjualan</h3>
               <p className="text-[11px] text-[#847374] mt-0.5">
-                Periode: {startDate === endDate ? formatIDDate(startDate) : `${formatIDDate(startDate)} s/d ${formatIDDate(endDate)}`}
+                Periode: {appliedFrom === appliedTo ? formatIDDate(appliedFrom) : `${formatIDDate(appliedFrom)} s/d ${formatIDDate(appliedTo)}`}
               </p>
             </div>
             <span className="text-[11px] font-semibold text-[#3d1018] tabular-nums">
@@ -602,7 +683,7 @@ export const LaporanView: React.FC = () => {
           <div>
             <h3 className="text-xs font-bold text-[#1c1c19] uppercase tracking-wider">Rincian Transaksi Selesai</h3>
             <span className="text-[11px] text-[#847374]">
-              {startDate === endDate ? formatIDDate(startDate) : `${formatIDDate(startDate)} s/d ${formatIDDate(endDate)}`}
+              {appliedFrom === appliedTo ? formatIDDate(appliedFrom) : `${formatIDDate(appliedFrom)} s/d ${formatIDDate(appliedTo)}`}
             </span>
           </div>
         </div>

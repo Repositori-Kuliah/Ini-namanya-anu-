@@ -31,8 +31,18 @@ export async function sendEscposToPrinter(
     throw new PrinterNotConfiguredError()
   }
 
+  let parsedUrl: URL
   try {
-    const response = await fetch(printerUrl, {
+    parsedUrl = new URL(printerUrl)
+  } catch (error) {
+    throw new PrinterDeliveryError(error)
+  }
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    throw new PrinterDeliveryError(new Error(`Protokol URL printer tidak diizinkan: ${parsedUrl.protocol}`))
+  }
+
+  try {
+    const response = await fetch(parsedUrl.href, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
       body: bytes as unknown as BodyInit,

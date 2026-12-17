@@ -171,8 +171,12 @@ const KelolaMejaViewInner: React.FC = () => {
     setDeleteTableConfirm(null);
   };
 
+  const physicalTableCount = tables.filter((t) => t.number !== '00' && t.number !== '0').length;
+
   // Filter Meja
   const filtered = tables.filter((t) => {
+    // Meja 00 adalah meja virtual untuk antrean bawa pulang, bukan meja fisik.
+    if (t.number === '00' || t.number === '0') return false;
     const matchSearch =
       t.number.includes(searchQuery) ||
       (t.area && t.area.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -252,7 +256,11 @@ const KelolaMejaViewInner: React.FC = () => {
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={2} className="py-8 text-center text-xs text-[#847374]">
-                    {searchQuery ? `Tidak ada meja yang cocok dengan pencarian ${searchQuery}.` : 'Tidak ada meja yang cocok.'}
+                    {physicalTableCount === 0
+                      ? 'Belum ada meja aktif. Tekan Tambah Meja untuk menambahkan meja baru.'
+                      : searchQuery
+                        ? `Tidak ada meja yang cocok dengan pencarian ${searchQuery}.`
+                        : 'Tidak ada meja yang cocok.'}
                   </td>
                 </tr>
               ) : (
@@ -286,7 +294,11 @@ const KelolaMejaViewInner: React.FC = () => {
           <div className="md:hidden divide-y divide-[#ebe8e3]">
             {filtered.length === 0 ? (
               <div className="py-8 text-center text-xs text-[#847374] px-4">
-                {searchQuery ? `Tidak ada meja yang cocok dengan pencarian ${searchQuery}.` : 'Tidak ada meja yang cocok.'}
+                {physicalTableCount === 0
+                  ? 'Belum ada meja aktif. Tekan Tambah Meja untuk menambahkan meja baru.'
+                  : searchQuery
+                    ? `Tidak ada meja yang cocok dengan pencarian ${searchQuery}.`
+                    : 'Tidak ada meja yang cocok.'}
               </div>
             ) : (
               filtered.map((tbl, idx) => {
@@ -514,14 +526,4 @@ const KelolaMejaViewInner: React.FC = () => {
   );
 };
 
-export const KelolaMejaView: React.FC = () => {
-  const { tables } = useApp();
-  if (!tables.length) {
-    return (
-      <div className="p-10 text-center text-sm text-[#524344]">
-        Belum ada meja aktif. Tambahkan meja baru atau periksa koneksi internet Anda.
-      </div>
-    );
-  }
-  return <KelolaMejaViewInner />;
-};
+export const KelolaMejaView: React.FC = () => <KelolaMejaViewInner />;

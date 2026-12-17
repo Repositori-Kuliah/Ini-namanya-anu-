@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { BillItem, SplitPaymentDetail } from '../types';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
@@ -31,7 +31,6 @@ export const CheckoutView: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<'Tunai' | 'QRIS' | 'Kartu Debit'>('Tunai');
   const [cashTendered, setCashTendered] = useState<number>(0);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
-  const [showQrisCode, setShowQrisCode] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Fungsi tutup modal dan reset pilihan bill di mobile
@@ -68,6 +67,15 @@ export const CheckoutView: React.FC = () => {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  useEffect(() => {
+    if (!mobileDetailOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleCloseMobileDetail();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileDetailOpen]);
+
   // Bersihkan selectedBillId saat unmount agar saat kembali ke Checkout tidak otomatis membuka modal lama
   useEffect(() => {
     return () => {
@@ -75,19 +83,27 @@ export const CheckoutView: React.FC = () => {
     };
   }, [setSelectedBillId]);
 
-  const filteredBills = bills.filter(
-    (b) =>
-      b.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.tableNumber.includes(searchQuery) ||
-      b.billNumber.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredBills = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    if (!q) return bills;
+    return bills.filter(
+      (b) =>
+        b.customerName.toLowerCase().includes(q) ||
+        b.tableNumber.includes(searchQuery) ||
+        b.billNumber.toLowerCase().includes(q),
+    );
+  }, [bills, searchQuery]);
 
-  const filteredHistory = recentReceipts.filter(
-    (b) =>
-      b.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.tableNumber.includes(searchQuery) ||
-      b.billNumber.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredHistory = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    if (!q) return recentReceipts;
+    return recentReceipts.filter(
+      (b) =>
+        b.customerName.toLowerCase().includes(q) ||
+        b.tableNumber.includes(searchQuery) ||
+        b.billNumber.toLowerCase().includes(q),
+    );
+  }, [recentReceipts, searchQuery]);
 
   const rawBill =
     queueTab === 'history'
@@ -156,6 +172,11 @@ export const CheckoutView: React.FC = () => {
     }
   }, [currentBill.id, currentBill.total]);
 
+  // Setiap tagihan baru dimulai dari metode Tunai agar tidak "mewarisi" metode tagihan sebelumnya.
+  useEffect(() => {
+    setPaymentMethod('Tunai');
+  }, [currentBill.id]);
+
   const handleExecutePayment = async () => {
     if (isProcessing || isUnpaidEmpty || currentBill.status === 'lunas') return;
     if (paymentMethod === 'Tunai' && isChangeNegative) {
@@ -168,6 +189,7 @@ export const CheckoutView: React.FC = () => {
       const tendered = paymentMethod === 'Tunai' ? cashTendered : currentBill.total;
       const ok = await settlePayment(currentBill.id, paymentMethod, tendered);
       if (ok) {
+        setPaymentMethod('Tunai');
         handleCloseMobileDetail();
       }
     } finally {
@@ -559,10 +581,7 @@ export const CheckoutView: React.FC = () => {
                         <button
                           key={method}
                           type="button"
-                          onClick={() => {
-                            setPaymentMethod(method);
-                            setShowQrisCode(method === 'QRIS');
-                          }}
+                          onClick={() => setPaymentMethod(method)}
                           className={`py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
                             active
                               ? 'bg-[#3d1018] text-white shadow-xs'
@@ -577,19 +596,13 @@ export const CheckoutView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Tampilan QRIS */}
+                {/* Catatan QRIS: pembayaran diverifikasi manual oleh kasir */}
                 {paymentMethod === 'QRIS' && (
-                  <div className="p-4 rounded-xl bg-[#fcf9f4] border border-[#ebe8e3] flex flex-col items-center text-center gap-2">
-                    <div className="w-40 h-40 bg-white p-2 rounded-lg border border-[#ebe8e3] flex items-center justify-center">
-                      <svg className="w-full h-full text-[#3d1018]" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M2 2h8v8H2V2zm2 2v4h4V4H4zm-2 10h8v8H2v-8zm2 2v4h4v-4H4zm10-14h8v8h-8V2zm2 2v4h4V4h-4zm3 8h3v2h-3v-2zm-3 2h2v3h-2v-3zm5 2h2v4h-4v-2h2v-2zm-2 2v2h-3v-2h3zm-3-4h2v2h-2v-2zm-2 2h2v2h-2v-2z" />
-                      </svg>
-                    </div>
-                    <p className="text-xs font-bold text-[#1c1c19]">
-                      NMID: ID1029384756 • RAWON GUSTI
-                    </p>
-                    <p className="text-[11px] text-[#524344]">
-                      Pelanggan memindai QR dinamis di atas menggunakan aplikasi e-wallet / mobile banking.
+                  <div className="p-3.5 rounded-xl bg-[#fcf9f4] border border-[#ebe8e3] text-xs">
+                    <p className="font-bold text-[#1c1c19]">Pembayaran QRIS diverifikasi manual</p>
+                    <p className="text-[11px] text-[#524344] mt-1 leading-relaxed">
+                      Minta pelanggan membayar melalui QRIS merchant (aplikasi e-wallet / mobile banking),
+                      pastikan dana sudah masuk, lalu tekan Konfirmasi Pembayaran.
                     </p>
                   </div>
                 )}
@@ -807,10 +820,7 @@ export const CheckoutView: React.FC = () => {
                           <button
                             key={method}
                             type="button"
-                            onClick={() => {
-                              setPaymentMethod(method);
-                              setShowQrisCode(method === 'QRIS');
-                            }}
+                            onClick={() => setPaymentMethod(method)}
                             className={`py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
                               active
                                 ? 'bg-[#3d1018] text-white shadow-xs'
@@ -825,19 +835,13 @@ export const CheckoutView: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Tampilan QRIS */}
+                  {/* Catatan QRIS: pembayaran diverifikasi manual oleh kasir */}
                   {paymentMethod === 'QRIS' && (
-                    <div className="p-4 rounded-xl bg-[#fcf9f4] border border-[#ebe8e3] flex flex-col items-center text-center gap-2">
-                      <div className="w-40 h-40 bg-white p-2 rounded-lg border border-[#ebe8e3] flex items-center justify-center">
-                        <svg className="w-full h-full text-[#3d1018]" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M2 2h8v8H2V2zm2 2v4h4V4H4zm-2 10h8v8H2v-8zm2 2v4h4v-4H4zm10-14h8v8h-8V2zm2 2v4h4V4h-4zm3 8h3v2h-3v-2zm-3 2h2v3h-2v-3zm5 2h2v4h-4v-2h2v-2zm-2 2v2h-3v-2h3zm-3-4h2v2h-2v-2zm-2 2h2v2h-2v-2z" />
-                        </svg>
-                      </div>
-                      <p className="text-xs font-bold text-[#1c1c19]">
-                        NMID: ID1029384756 • RAWON GUSTI
-                      </p>
-                      <p className="text-[11px] text-[#524344]">
-                        Pelanggan memindai QR dinamis di atas menggunakan aplikasi e-wallet / mobile banking.
+                    <div className="p-3.5 rounded-xl bg-[#fcf9f4] border border-[#ebe8e3] text-xs">
+                      <p className="font-bold text-[#1c1c19]">Pembayaran QRIS diverifikasi manual</p>
+                      <p className="text-[11px] text-[#524344] mt-1 leading-relaxed">
+                        Minta pelanggan membayar melalui QRIS merchant (aplikasi e-wallet / mobile banking),
+                        pastikan dana sudah masuk, lalu tekan Konfirmasi Pembayaran.
                       </p>
                     </div>
                   )}

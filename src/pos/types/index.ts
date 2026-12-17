@@ -168,6 +168,8 @@ export interface TransactionRecord {
   total: number;
   status: 'Lunas' | 'Batal';
   billData?: BillItem;
+  /** Rincian item dari laporan rentang tanggal (dipakai untuk menu terlaris). */
+  items?: { name: string; quantity: number; price: number }[];
 }
 
 export interface KitchenTicketItem {

@@ -1,5 +1,7 @@
 # Panduan Sistem Desain (Design System)
-## Sistem POS & Self-Ordering Rawon Gusti Surabaya
+## Sistem POS & Kitchen Display Rawon Gusti Surabaya
+
+> **Catatan cakupan:** Referensi Customer Self-Order (`/pesan`) di dokumen ini bersifat historis; build saat ini hanya mencakup POS, KDS, dan manajemen outlet.
 
 Dokumen ini mendefinisikan filosofi desain visual, sistem token warna, hirarki tipografi, dan aturan tata letak (*layout*) untuk menghadirkan pengalaman pengguna yang autentik, elegan, dan fungsional.
 

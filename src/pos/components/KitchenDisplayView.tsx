@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { KitchenTicket } from '../types';
 
@@ -13,7 +13,10 @@ interface StationSubTicket {
 }
 
 export const KitchenDisplayView: React.FC = () => {
-  const { kitchenTickets, markKitchenItemsDone, showToast, storeSettings } = useApp();
+  const { kitchenTickets, markKitchenItemsDone, showToast, storeSettings, currentUser } = useApp();
+  // Hanya akun Dapur yang boleh menyelesaikan tiket (RLS juga membatasi update order).
+  // Admin/owner tetap bisa memantau, termasuk saat memakai pratinjau peran Dapur.
+  const canOperate = currentUser?.role === 'kitchen';
 
   const [stationFilter, setStationFilter] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -86,44 +89,43 @@ export const KitchenDisplayView: React.FC = () => {
   };
 
   // Memisahkan tiket menjadi kartu tersendiri per stasiun (Dapur Makanan vs Bar Minuman)
-  const allSubTickets: StationSubTicket[] = kitchenTickets.flatMap((ticket) => {
-    const foodItems = ticket.items.filter((item) => !item.isDrink && !item.isDone);
-    const drinkItems = ticket.items.filter((item) => item.isDrink && !item.isDone);
-    const result: StationSubTicket[] = [];
-
+  const activeSubTickets = useMemo(() => {
     const allowFood = stationFilter !== 'Bar Minuman';
     const allowDrink = stationFilter !== 'Dapur Utama (Makanan)';
+    const result: StationSubTicket[] = [];
 
-    if (foodItems.length > 0 && allowFood) {
-      result.push({
-        subId: `${ticket.id}-food`,
-        orderId: ticket.id,
-        ticket,
-        categoryType: 'food',
-        stationLabel: 'Dapur Makanan',
-        items: foodItems,
-        actionLabel: 'Selesai Masak',
-      });
-    }
+    for (const ticket of kitchenTickets) {
+      if (ticket.status === 'served') continue;
+      const foodItems = ticket.items.filter((item) => !item.isDrink && !item.isDone);
+      const drinkItems = ticket.items.filter((item) => item.isDrink && !item.isDone);
 
-    if (drinkItems.length > 0 && allowDrink) {
-      result.push({
-        subId: `${ticket.id}-drink`,
-        orderId: ticket.id,
-        ticket,
-        categoryType: 'drink',
-        stationLabel: 'Bar Minuman',
-        items: drinkItems,
-        actionLabel: 'Selesai Dibuat',
-      });
+      if (foodItems.length > 0 && allowFood) {
+        result.push({
+          subId: `${ticket.id}-food`,
+          orderId: ticket.id,
+          ticket,
+          categoryType: 'food',
+          stationLabel: 'Dapur Makanan',
+          items: foodItems,
+          actionLabel: 'Selesai Masak',
+        });
+      }
+
+      if (drinkItems.length > 0 && allowDrink) {
+        result.push({
+          subId: `${ticket.id}-drink`,
+          orderId: ticket.id,
+          ticket,
+          categoryType: 'drink',
+          stationLabel: 'Bar Minuman',
+          items: drinkItems,
+          actionLabel: 'Selesai Dibuat',
+        });
+      }
     }
 
     return result;
-  });
-
-  const activeSubTickets = allSubTickets.filter(
-    (sub) => sub.ticket.status !== 'served'
-  );
+  }, [kitchenTickets, stationFilter]);
 
   // Pantau pesanan baru khusus untuk stasiun yang sedang aktif
   // Melacak ID tiket secara global agar perpindahan tab antar-stasiun tidak membunyikan bel
@@ -157,6 +159,10 @@ export const KitchenDisplayView: React.FC = () => {
   }, [kitchenTickets, stationFilter, soundEnabled]);
 
   const handleCompleteSub = async (sub: StationSubTicket) => {
+    if (!canOperate) {
+      showToast('Penyelesaian tiket hanya dapat dilakukan oleh akun Dapur.', 'warning');
+      return;
+    }
     if (completingSubIds.has(sub.subId)) return;
     playKitchenChime();
 
@@ -177,7 +183,7 @@ export const KitchenDisplayView: React.FC = () => {
         showToast(`${sub.ticket.tableNumber}: Seluruh pesanan telah selesai`, 'success');
       } else {
         showToast(
-          `${sub.ticket.tableNumber}: ${sub.categoryType === 'food' ? 'Makanan selesai dimasak' : 'Minuman selesai diseduh'}`,
+          `${sub.ticket.tableNumber}: ${sub.categoryType === 'food' ? 'Makanan selesai dimasak' : 'Minuman selesai dibuat'}`,
           'info'
         );
       }
@@ -259,16 +265,22 @@ export const KitchenDisplayView: React.FC = () => {
           </div>
         </div>
 
-        {/* Tombol Tindakan Satu-Klik (Tanpa Logo) */}
+        {/* Tombol Tindakan Satu-Klik (hanya untuk akun Dapur) */}
         <div className="pt-3 border-t border-[#ebe8e3] mt-2">
-          <button
-            type="button"
-            disabled={completingSubIds.has(sub.subId)}
-            onClick={() => handleCompleteSub(sub)}
-            className="w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-[0.99] bg-[#3d1018] hover:bg-[#58252c] disabled:opacity-60"
-          >
-            <span>{sub.actionLabel}</span>
-          </button>
+          {canOperate ? (
+            <button
+              type="button"
+              disabled={completingSubIds.has(sub.subId)}
+              onClick={() => handleCompleteSub(sub)}
+              className="w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-[0.99] bg-[#3d1018] hover:bg-[#58252c] disabled:opacity-60"
+            >
+              <span>{sub.actionLabel}</span>
+            </button>
+          ) : (
+            <div className="w-full py-2.5 px-3 rounded-xl bg-[#f0ede9] border border-[#ebe8e3] text-[11px] font-semibold text-[#524344] text-center">
+              Mode pantau — penyelesaian tiket dilakukan akun Dapur
+            </div>
+          )}
         </div>
       </article>
     );
@@ -317,6 +329,12 @@ export const KitchenDisplayView: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {!canOperate && (
+        <div className="mb-2 px-3 py-2 rounded-xl bg-[#fdf3e7] border border-[#e7d7c3] text-[11px] text-[#753400] shrink-0">
+          Anda melihat Kitchen Display dalam mode pantau. Tombol penyelesaian hanya tersedia untuk akun Dapur.
+        </div>
+      )}
 
       {/* Grid Antrean Kartu Terpisah Per Stasiun - Area mandiri yang di-scroll */}
       <div className="flex-1 min-h-0 overflow-y-auto pt-3 pb-28 sm:pb-12 custom-scrollbar">

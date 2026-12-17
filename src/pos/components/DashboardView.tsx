@@ -81,7 +81,8 @@ export const DashboardView: React.FC = () => {
             subtotal: r.subtotal,
             tax: r.tax,
             total: r.total,
-            status: 'Lunas'
+            status: 'Lunas',
+            items: r.items,
           };
         });
         setCustomRangeTrx(mapped);
@@ -115,22 +116,63 @@ export const DashboardView: React.FC = () => {
     });
   }, [activeTransactions, dateFrom, dateTo]);
 
-  const totalPenjualan = filteredTrx.reduce((acc, t) => acc + t.total, 0);
-  const totalSubtotal = filteredTrx.reduce((acc, t) => acc + t.subtotal, 0);
-  const totalPajak = filteredTrx.reduce((acc, t) => acc + t.tax, 0);
-  const avgTransaksi = Math.round(totalPenjualan / (filteredTrx.length || 1));
+  const {
+    totalPenjualan,
+    totalSubtotal,
+    totalPajak,
+    avgTransaksi,
+    tunaiTrx,
+    qrisTrx,
+    debitTrx,
+    tunaiTotal,
+    qrisTotal,
+    debitTotal,
+    tunaiPct,
+    qrisPct,
+    debitPct,
+  } = useMemo(() => {
+    let penjualan = 0;
+    let subtotal = 0;
+    let pajak = 0;
+    let tunaiSum = 0;
+    let qrisSum = 0;
+    let debitSum = 0;
+    const tunaiList: TransactionRecord[] = [];
+    const qrisList: TransactionRecord[] = [];
+    const debitList: TransactionRecord[] = [];
 
-  const tunaiTrx = filteredTrx.filter((t) => t.method === 'Tunai');
-  const qrisTrx = filteredTrx.filter((t) => t.method === 'QRIS');
-  const debitTrx = filteredTrx.filter((t) => t.method === 'Kartu Debit');
+    for (const t of filteredTrx) {
+      penjualan += t.total;
+      subtotal += t.subtotal;
+      pajak += t.tax;
+      if (t.method === 'Tunai') {
+        tunaiList.push(t);
+        tunaiSum += t.total;
+      } else if (t.method === 'QRIS') {
+        qrisList.push(t);
+        qrisSum += t.total;
+      } else if (t.method === 'Kartu Debit') {
+        debitList.push(t);
+        debitSum += t.total;
+      }
+    }
 
-  const tunaiTotal = tunaiTrx.reduce((acc, t) => acc + t.total, 0);
-  const qrisTotal = qrisTrx.reduce((acc, t) => acc + t.total, 0);
-  const debitTotal = debitTrx.reduce((acc, t) => acc + t.total, 0);
-
-  const tunaiPct = totalPenjualan ? Math.round((tunaiTotal / totalPenjualan) * 1000) / 10 : 0;
-  const qrisPct = totalPenjualan ? Math.round((qrisTotal / totalPenjualan) * 1000) / 10 : 0;
-  const debitPct = totalPenjualan ? Math.round((debitTotal / totalPenjualan) * 1000) / 10 : 0;
+    return {
+      totalPenjualan: penjualan,
+      totalSubtotal: subtotal,
+      totalPajak: pajak,
+      avgTransaksi: Math.round(penjualan / (filteredTrx.length || 1)),
+      tunaiTrx: tunaiList,
+      qrisTrx: qrisList,
+      debitTrx: debitList,
+      tunaiTotal: tunaiSum,
+      qrisTotal: qrisSum,
+      debitTotal: debitSum,
+      tunaiPct: penjualan ? Math.round((tunaiSum / penjualan) * 1000) / 10 : 0,
+      qrisPct: penjualan ? Math.round((qrisSum / penjualan) * 1000) / 10 : 0,
+      debitPct: penjualan ? Math.round((debitSum / penjualan) * 1000) / 10 : 0,
+    };
+  }, [filteredTrx]);
 
   const isToday = dateFrom === todayStr && dateTo === todayStr;
   const dateLabel = isToday
@@ -301,20 +343,22 @@ export const DashboardView: React.FC = () => {
   // Dynamic Best Selling Menu Items from real transactions
   const bestSellers = useMemo(() => {
     const map = new Map<string, { name: string; qty: number; revenue: number; image?: string }>();
+    const menuImageByName = new Map(
+      menuItems.map((m) => [m.name.toLowerCase(), m.image]),
+    );
     filteredTrx.forEach((t) => {
-      if (t.billData?.items) {
-        t.billData.items.forEach((item) => {
-          const existing = map.get(item.name) || {
-            name: item.name,
-            qty: 0,
-            revenue: 0,
-            image: menuItems.find((m) => m.name.toLowerCase() === item.name.toLowerCase())?.image,
-          };
-          existing.qty += item.quantity || 1;
-          existing.revenue += (item.price || 0) * (item.quantity || 1);
-          map.set(item.name, existing);
-        });
-      }
+      const items = t.items ?? t.billData?.items ?? [];
+      items.forEach((item) => {
+        const existing = map.get(item.name) || {
+          name: item.name,
+          qty: 0,
+          revenue: 0,
+          image: menuImageByName.get(item.name.toLowerCase()),
+        };
+        existing.qty += item.quantity || 1;
+        existing.revenue += (item.price || 0) * (item.quantity || 1);
+        map.set(item.name, existing);
+      });
     });
     return Array.from(map.values()).sort((a, b) => b.qty - a.qty).slice(0, 5);
   }, [filteredTrx, menuItems]);

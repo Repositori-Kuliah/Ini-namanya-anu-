@@ -1,7 +1,9 @@
 # Arsitektur Sistem & Alur Data (System Architecture)
-## Sistem POS & Self-Ordering Rawon Gusti Surabaya
+## Sistem POS & Kitchen Display Rawon Gusti Surabaya
 
-Dokumen ini menjelaskan rancangan arsitektur perangkat lunak, pola manajemen *state*, mekanisme sinkronisasi data *realtime*, dan mitigasi keamanan sistem terpadu (**Unified Next.js 16 Fullstack**) Rawon Gusti Surabaya.
+> **Catatan cakupan:** Aplikasi pemesanan mandiri pelanggan (`/pesan`), token QR meja, dan QRIS dinamis **tidak lagi termasuk** dalam build ini. Diagram alur pelanggan di bawah dipertahankan sebagai catatan historis.
+
+Dokumen ini menjelaskan rancangan arsitektur perangkat lunak, pola manajemen *state*, mekanisme sinkronisasi data *realtime*, dan mitigasi keamanan sistem Rawon Gusti Surabaya.
 
 ---
 

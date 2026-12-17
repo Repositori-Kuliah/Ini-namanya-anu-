@@ -386,7 +386,7 @@ export const PengaturanView: React.FC = () => {
           </form>
         </div>
 
-        {/* Modul: Suara, KDS, Stok */}
+        {/* Modul: Suara & Layar Dapur */}
         <div className="bg-white p-5 rounded-2xl border border-[#ebe8e3] shadow-xs divide-y divide-[#ebe8e3]">
           <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
             <div>
@@ -410,17 +410,7 @@ export const PengaturanView: React.FC = () => {
               label="Aktifkan Layar Dapur"
             />
           </div>
-          <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-            <div>
-              <h3 className="font-bold text-xs text-[#1c1c19]">Potong Stok Otomatis</h3>
-              <p className="text-[11px] text-[#524344]">Kurangi stok bahan baku otomatis setiap pesanan dibayar.</p>
-            </div>
-            <ToggleSwitch
-              checked={storeSettings.enableInventoryTracking ?? storeSettings.autoInventoryDeduction ?? false}
-              onToggle={() => updateStoreSettings({ enableInventoryTracking: !(storeSettings.enableInventoryTracking ?? storeSettings.autoInventoryDeduction ?? false) })}
-              label="Aktifkan Potong Stok Otomatis"
-            />
-          </div>
+
         </div>
 
         {/* Modul 3: WiFi Tamu Restoran */}

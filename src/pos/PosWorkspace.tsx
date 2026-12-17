@@ -31,7 +31,7 @@ const ALLOWED_VIEWS: Record<string, string[]> = {
 };
 
 export const PosWorkspace: React.FC = () => {
-  const { activeView, currentRole, desktopSidebarOpen } = useApp();
+  const { activeView, currentRole, desktopSidebarOpen, receiptModalData } = useApp();
 
   const safeView = (ALLOWED_VIEWS[currentRole] || []).includes(activeView)
     ? activeView
@@ -88,7 +88,7 @@ export const PosWorkspace: React.FC = () => {
         <MobileBottomNav />
       </div>
 
-      <ThermalReceiptModal />
+      {receiptModalData ? <ThermalReceiptModal /> : null}
     </div>
   );
 };

@@ -21,7 +21,6 @@ const MejaPelangganViewInner: React.FC = () => {
     voidTableOrder,
     bills,
     showToast,
-    kitchenTickets,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -50,23 +49,39 @@ const MejaPelangganViewInner: React.FC = () => {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  useEffect(() => {
+    if (!mobileDrawerOpen && !itemToDelete && !isCancelTableModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (itemToDelete) setItemToDelete(null);
+      else if (isCancelTableModalOpen) setIsCancelTableModalOpen(false);
+      else if (mobileDrawerOpen) setMobileDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileDrawerOpen, itemToDelete, isCancelTableModalOpen]);
+
   // Filtered tables (Hanya 3 status: Semua Meja, Terisi, Tersedia)
   // Kecualikan Meja 00 (Takeaway) dari grid meja makan fisik di restoran
   const dineInTables = useMemo(() => tables.filter((t) => t.number !== '00' && t.number !== '0'), [tables]);
 
-  const filteredTables = dineInTables.filter((table) => {
-    const matchesSearch =
-      table.number.includes(searchQuery) ||
-      (table.name && table.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      table.statusLabel.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredTables = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return dineInTables.filter((table) => {
+      const matchesSearch =
+        !q ||
+        table.number.includes(searchQuery) ||
+        (table.name && table.name.toLowerCase().includes(q)) ||
+        table.statusLabel.toLowerCase().includes(q);
 
-    if (!matchesSearch) return false;
+      if (!matchesSearch) return false;
 
-    if (filterStatus === 'all') return true;
-    if (filterStatus === 'tersedia') return table.status === 'kosong';
-    if (filterStatus === 'terisi') return table.status !== 'kosong';
-    return true;
-  });
+      if (filterStatus === 'all') return true;
+      if (filterStatus === 'tersedia') return table.status === 'kosong';
+      if (filterStatus === 'terisi') return table.status !== 'kosong';
+      return true;
+    });
+  }, [dineInTables, searchQuery, filterStatus]);
 
   const selectedTable =
     dineInTables.find((t) => t.number === selectedTableId) ||
@@ -109,8 +124,15 @@ const MejaPelangganViewInner: React.FC = () => {
   };
 
   // Metrics counts (khusus meja makan dine-in)
-  const occupiedCount = dineInTables.filter((t) => t.status !== 'kosong').length;
-  const emptyCount = dineInTables.filter((t) => t.status === 'kosong').length;
+  const { occupiedCount, emptyCount } = useMemo(() => {
+    let occupied = 0;
+    let empty = 0;
+    for (const t of dineInTables) {
+      if (t.status === 'kosong') empty += 1;
+      else occupied += 1;
+    }
+    return { occupiedCount: occupied, emptyCount: empty };
+  }, [dineInTables]);
 
   return (
     <div className="flex flex-col w-full p-4 sm:p-6 lg:p-8 space-y-5 max-w-[1540px] mx-auto pb-4 md:pb-8">
@@ -290,7 +312,7 @@ const MejaPelangganViewInner: React.FC = () => {
                   </span>
                   <span>{selectedTable.items?.length || 0} Item</span>
                 </div>
-                <div className="divide-y divide-[#ebe8e3] text-xs max-h-56 overflow-y-auto pr-1">
+                <div className="divide-y divide-[#ebe8e3] text-xs max-h-72 overflow-y-auto pr-1">
                   {(selectedTable.items && selectedTable.items.length > 0) ? (
                     selectedTable.items.map((item, idx) => (
                       <div key={idx} className="py-2 flex justify-between items-center group">

@@ -39,6 +39,8 @@ const AppContent: React.FC = () => {
       {/* Global Toast Notification (Top Center) */}
       {toast && (
         <div
+          role="status"
+          aria-live="polite"
           className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 text-white px-5 py-2.5 rounded-2xl shadow-2xl flex items-center justify-center border max-w-[90vw] animate-in fade-in slide-in-from-top-4 duration-200 text-center ${
             toast.type === 'warning' || toast.type === 'error'
               ? 'bg-[#ba1a1a] border-[#ffdadc]/30 shadow-[#ba1a1a]/25'

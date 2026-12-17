@@ -1,5 +1,7 @@
 # Dokumentasi Kode Sumber (Code Documentation — TSDoc / Javadoc)
-## Sistem POS & Self-Ordering Rawon Gusti Surabaya
+## Sistem POS & Kitchen Display Rawon Gusti Surabaya
+
+> **Catatan cakupan:** Modul Customer Self-Order (`/pesan`, `src/customer`) **tidak ada** di repositori ini. Bagian dokumen yang membahas modul tersebut bersifat historis.
 
 Dokumen ini menyediakan spesifikasi teknis kamus tipe data (*TypeScript Interfaces*) dan katalog fungsi utama (*State Management API*) yang digunakan di seluruh aplikasi frontend, disusun dengan standar dokumentasi **TSDoc / Javadoc**.
 
