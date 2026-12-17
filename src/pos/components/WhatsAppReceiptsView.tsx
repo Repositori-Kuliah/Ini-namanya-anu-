@@ -27,12 +27,22 @@ export const WhatsAppReceiptsView: React.FC = () => {
     };
   }, []);
 
-  const pendingTransactions = useMemo(
-    () =>
-      transactions.filter(
-        (trx) => trx.status === 'Lunas' && isWhatsAppReceiptPending(trx.paymentId, sentIds),
-      ),
-    [transactions, sentIds],
+  const receiptTransactions = useMemo(() => {
+    const paid = transactions.filter(
+      (trx) =>
+        trx.status === 'Lunas' &&
+        typeof trx.paymentId === 'number' &&
+        Number.isFinite(trx.paymentId),
+    );
+    return [
+      ...paid.filter((trx) => isWhatsAppReceiptPending(trx.paymentId, sentIds)),
+      ...paid.filter((trx) => !isWhatsAppReceiptPending(trx.paymentId, sentIds)),
+    ];
+  }, [transactions, sentIds]);
+
+  const pendingCount = useMemo(
+    () => receiptTransactions.filter((trx) => isWhatsAppReceiptPending(trx.paymentId, sentIds)).length,
+    [receiptTransactions, sentIds],
   );
 
   const handleShare = async (trx: TransactionRecord) => {
@@ -91,12 +101,12 @@ export const WhatsAppReceiptsView: React.FC = () => {
             Kirim struk via WhatsApp
           </h1>
           <p className="text-sm text-[#524344] leading-relaxed mt-2">
-            Struk dari pembayaran lunas hari ini yang belum dikirim ke pelanggan. Setelah dibagikan, struk tidak muncul lagi di daftar ini.
+            Struk dari pembayaran lunas hari ini yang belum dikirim ke pelanggan. Setelah dibagikan, struk ditandai sudah dikirim dan tetap tampil di daftar.
           </p>
         </div>
         <div className="flex items-end gap-3 shrink-0">
           <span className="font-serif font-bold text-5xl sm:text-6xl leading-none text-[#3d1018] tabular-nums">
-            {loadingSent ? '-' : pendingTransactions.length}
+            {loadingSent ? '-' : pendingCount}
           </span>
           <div className="pb-0.5 text-xs text-[#524344] leading-snug">
             <span className="block font-semibold text-[#1c1c19]">struk menunggu</span>
@@ -105,7 +115,7 @@ export const WhatsAppReceiptsView: React.FC = () => {
         </div>
       </header>
 
-      <section className="mt-5" aria-label="Daftar struk yang belum dikirim via WhatsApp">
+      <section className="mt-5" aria-label="Daftar struk pembayaran hari ini">
         {loadingSent ? (
           <div
             role="status"
@@ -129,36 +139,49 @@ export const WhatsAppReceiptsView: React.FC = () => {
               </div>
             ))}
           </div>
-        ) : pendingTransactions.length === 0 ? (
+        ) : receiptTransactions.length === 0 ? (
           <div className="rounded-2xl border border-[#ebe8e3] bg-white px-5 py-12 sm:px-8 sm:py-14 text-center">
-            <span className="material-symbols-outlined text-[#1b3b22] text-[32px]" aria-hidden="true">mark_chat_read</span>
-            <h2 className="font-serif font-bold text-xl text-[#1c1c19] mt-3">Semua struk sudah dikirim</h2>
+            <span className="material-symbols-outlined text-[#1b3b22] text-[32px]" aria-hidden="true">receipt_long</span>
+            <h2 className="font-serif font-bold text-xl text-[#1c1c19] mt-3">Belum ada pembayaran lunas</h2>
             <p className="text-sm text-[#524344] max-w-sm mx-auto mt-2 leading-relaxed">
-              Tidak ada struk yang menunggu. Struk baru muncul di sini setelah pembayaran dicatat lunas.
+              Struk muncul di sini setelah pembayaran dicatat lunas.
             </p>
           </div>
         ) : (
           <div className="rounded-2xl border border-[#ebe8e3] bg-white overflow-hidden shadow-[0_1px_0_rgba(61,16,24,0.04)]">
+            {pendingCount === 0 && (
+              <div className="flex items-center gap-2 border-b border-dashed border-[#d7c2c2] bg-[#f6f3ee] px-5 py-3 text-xs font-semibold text-[#524344]">
+                <span className="material-symbols-outlined text-[#1b3b22] text-[17px]" aria-hidden="true">check_circle</span>
+                Semua struk hari ini sudah dikirim.
+              </div>
+            )}
             <ul className="divide-y divide-dashed divide-[#d7c2c2]">
-              {pendingTransactions.map((trx) => {
+              {receiptTransactions.map((trx) => {
                 const paymentId = trx.paymentId as number;
                 const bill = billFromTransaction(trx);
                 const methodLabel = trx.method === 'Kartu Debit' ? 'Debit' : trx.method;
                 const itemCount = bill.itemCount || bill.items.reduce((sum, item) => sum + item.quantity, 0);
                 const isSharing = sharingId === paymentId;
+                const isSent = !isWhatsAppReceiptPending(paymentId, sentIds);
+                const titleColor = isSent ? 'text-[#6b5a5b]' : 'text-[#3d1018]';
+                const bodyColor = isSent ? 'text-[#6b5a5b]' : 'text-[#524344]';
+                const strongColor = isSent ? 'text-[#524344]' : 'text-[#1c1c19]';
+                const accentColor = isSent ? 'text-[#847374]' : 'text-[#994703]';
 
                 return (
                   <li
                     key={trx.id}
-                    className="grid gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6"
+                    className={`grid gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6 ${
+                      isSent ? 'bg-[#f6f3ee]' : ''
+                    }`}
                   >
                     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-1">
                       <div className="row-span-2 min-w-[5.5rem]">
-                        <span className="font-serif font-bold text-xl sm:text-2xl text-[#3d1018] leading-tight block">
+                        <span className={`font-serif font-bold text-xl sm:text-2xl leading-tight block ${titleColor}`}>
                           {trx.typeMeja}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#524344] mt-1">
-                          <span className="material-symbols-outlined text-[14px] text-[#994703]" aria-hidden="true">
+                        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-1 ${bodyColor}`}>
+                          <span className={`material-symbols-outlined text-[14px] ${accentColor}`} aria-hidden="true">
                             {trx.source === 'QR meja' ? 'qr_code_2' : 'point_of_sale'}
                           </span>
                           {trx.source}
@@ -166,13 +189,13 @@ export const WhatsAppReceiptsView: React.FC = () => {
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#1c1c19] truncate">{trx.code}</p>
-                        <p className="text-xs text-[#524344] mt-0.5 truncate">
+                        <p className={`text-sm font-bold truncate ${strongColor}`}>{trx.code}</p>
+                        <p className={`text-xs mt-0.5 truncate ${bodyColor}`}>
                           {trx.time} WIB · {bill.customerName || 'Pelanggan'}
                         </p>
                       </div>
 
-                      <div className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#524344]">
+                      <div className={`col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${bodyColor}`}>
                         <span>{methodLabel}</span>
                         <span className="text-[#d7c2c2]" aria-hidden="true">|</span>
                         <span>{itemCount} item</span>
@@ -181,8 +204,8 @@ export const WhatsAppReceiptsView: React.FC = () => {
 
                     <div className="flex flex-wrap items-center justify-between gap-3 lg:justify-end">
                       <div className="lg:text-right">
-                        <p className="text-[10px] text-[#524344] font-semibold">Total bayar</p>
-                        <p className="font-serif font-bold text-lg sm:text-xl text-[#1c1c19] tabular-nums leading-tight">
+                        <p className={`text-[10px] font-semibold ${bodyColor}`}>Total bayar</p>
+                        <p className={`font-serif font-bold text-lg sm:text-xl tabular-nums leading-tight ${strongColor}`}>
                           Rp {trx.total.toLocaleString('id-ID')}
                         </p>
                       </div>
@@ -191,22 +214,33 @@ export const WhatsAppReceiptsView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openReceiptModal(bill)}
-                          className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl border border-[#d7c2c2] bg-white hover:bg-[#f6f3ee] active:scale-[0.98] px-3.5 py-2 text-xs font-semibold text-[#3d1018] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d1018]"
+                          className={`inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl border active:scale-[0.98] px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d1018] ${
+                            isSent
+                              ? 'border-[#e5e2dd] bg-transparent hover:bg-white text-[#6b5a5b]'
+                              : 'border-[#d7c2c2] bg-white hover:bg-[#f6f3ee] text-[#3d1018]'
+                          }`}
                         >
                           <span className="material-symbols-outlined text-[17px]" aria-hidden="true">receipt_long</span>
                           Lihat struk
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleShare(trx)}
-                          disabled={sharingId !== null}
-                          className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] active:scale-[0.98] disabled:opacity-60 disabled:cursor-wait px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b3b22]"
-                        >
-                          <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                            {isSharing ? 'hourglass_top' : 'share'}
+                        {isSent ? (
+                          <span className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#e5e2dd] px-4 py-2 text-xs font-bold text-[#6b5a5b]">
+                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">check_circle</span>
+                            Sudah dikirim
                           </span>
-                          {isSharing ? 'Menyiapkan PDF...' : 'Bagikan PDF'}
-                        </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleShare(trx)}
+                            disabled={sharingId !== null}
+                            className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] active:scale-[0.98] disabled:opacity-60 disabled:cursor-wait px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b3b22]"
+                          >
+                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                              {isSharing ? 'hourglass_top' : 'share'}
+                            </span>
+                            {isSharing ? 'Menyiapkan PDF...' : 'Bagikan PDF'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </li>
