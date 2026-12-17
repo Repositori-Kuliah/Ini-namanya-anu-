@@ -47,7 +47,10 @@ export async function markWhatsAppReceiptSent(paymentId: number, sentBy?: string
   try {
     const { error } = await supabase
       .from('whatsapp_receipt_sends')
-      .upsert({ payment_id: paymentId, sent_by: sentBy || null }, { onConflict: 'payment_id' });
+      .upsert(
+        { payment_id: paymentId, sent_by: sentBy || null, sent_at: new Date().toISOString() },
+        { onConflict: 'payment_id' },
+      );
     if (error) {
       console.warn('[whatsapp receipt log] failed to persist sent state:', error.message);
     }

@@ -52,6 +52,7 @@ export const WhatsAppReceiptsView: React.FC = () => {
     }
     const paymentId = trx.paymentId;
     if (typeof paymentId !== 'number' || sharingId !== null) return;
+    const wasSent = sentIds.has(paymentId);
 
     setSharingId(paymentId);
     try {
@@ -65,12 +66,19 @@ export const WhatsAppReceiptsView: React.FC = () => {
 
       setSentIds((prev) => new Set(prev).add(paymentId));
       void markWhatsAppReceiptSent(paymentId, currentUser?.id);
-      showToast(
-        outcome === 'shared'
-          ? 'Struk dibagikan dan ditandai sudah dikirim.'
-          : 'PDF struk diunduh dan ditandai sudah dikirim.',
-        'success',
-      );
+      if (wasSent) {
+        showToast(
+          outcome === 'shared' ? 'Struk berhasil dikirim ulang.' : 'PDF struk diunduh ulang.',
+          'success',
+        );
+      } else {
+        showToast(
+          outcome === 'shared'
+            ? 'Struk dibagikan dan ditandai sudah dikirim.'
+            : 'PDF struk diunduh dan ditandai sudah dikirim.',
+          'success',
+        );
+      }
     } catch (error) {
       console.warn('Share receipt PDF error:', error);
       showToast('Gagal menyiapkan PDF struk. Coba lagi.', 'warning');
@@ -101,7 +109,7 @@ export const WhatsAppReceiptsView: React.FC = () => {
             Kirim struk via WhatsApp
           </h1>
           <p className="text-sm text-[#524344] leading-relaxed mt-2">
-            Struk dari pembayaran lunas hari ini yang belum dikirim ke pelanggan. Setelah dibagikan, struk ditandai sudah dikirim dan tetap tampil di daftar.
+            Struk dari pembayaran lunas hari ini yang belum dikirim ke pelanggan. Struk yang sudah dikirim tetap abu-abu dan bisa dikirim ulang.
           </p>
         </div>
         <div className="flex items-end gap-3 shrink-0">
@@ -224,10 +232,17 @@ export const WhatsAppReceiptsView: React.FC = () => {
                           Lihat struk
                         </button>
                         {isSent ? (
-                          <span className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#e5e2dd] px-4 py-2 text-xs font-bold text-[#6b5a5b]">
-                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">check_circle</span>
-                            Sudah dikirim
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleShare(trx)}
+                            disabled={sharingId !== null}
+                            className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl border border-[#e5e2dd] bg-white hover:bg-[#fcf9f4] active:scale-[0.98] disabled:opacity-60 disabled:cursor-wait px-4 py-2 text-xs font-bold text-[#524344] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d1018]"
+                          >
+                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                              {isSharing ? 'hourglass_top' : 'refresh'}
+                            </span>
+                            {isSharing ? 'Menyiapkan PDF...' : 'Kirim ulang PDF'}
+                          </button>
                         ) : (
                           <button
                             type="button"
