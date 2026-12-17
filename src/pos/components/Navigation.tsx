@@ -115,6 +115,8 @@ export const MobileHeader: React.FC = () => {
         return 'Karyawan';
       case 'laporan':
         return 'Laporan';
+      case 'whatsapp-struk':
+        return 'WhatsApp';
       case 'pengaturan':
         return 'Pengaturan';
       default:
@@ -159,7 +161,7 @@ export const MobileHeader: React.FC = () => {
 };
 
 export const MobileBottomNav: React.FC = () => {
-  const { activeView, setActiveView, currentRole, storeSettings, setSelectedBillId } = useApp();
+  const { activeView, setActiveView, currentRole, currentUser, storeSettings, setSelectedBillId } = useApp();
   const [mobileAdminOpen, setMobileAdminOpen] = useState(false);
 
   // Role-based mobile navigation tabs
@@ -284,6 +286,9 @@ export const MobileBottomNav: React.FC = () => {
                 { label: 'Atur Meja', icon: 'deck', view: 'kelola-meja' as AppView },
                 { label: 'Karyawan', icon: 'badge', view: 'akun-staf-dan-role' as AppView },
                 { label: 'Laporan', icon: 'query_stats', view: 'laporan' as AppView },
+                ...(currentUser?.role === 'owner'
+                  ? [{ label: 'WhatsApp', icon: 'chat', view: 'whatsapp-struk' as AppView }]
+                  : []),
                 { label: 'Pengaturan', icon: 'settings', view: 'pengaturan' as AppView },
               ].map((m) => (
                 <button
@@ -356,6 +361,9 @@ export const DesktopSidebar: React.FC = () => {
     { label: 'Atur Meja', icon: 'deck', view: 'kelola-meja' as AppView },
     { label: 'Karyawan', icon: 'badge', view: 'akun-staf-dan-role' as AppView },
     { label: 'Laporan', icon: 'query_stats', view: 'laporan' as AppView },
+    ...(currentUser?.role === 'owner'
+      ? [{ label: 'WhatsApp', icon: 'chat', view: 'whatsapp-struk' as AppView }]
+      : []),
     { label: 'Pengaturan', icon: 'settings', view: 'pengaturan' as AppView },
   ];
 
@@ -502,6 +510,8 @@ export const DesktopHeader: React.FC = () => {
         return 'Karyawan';
       case 'laporan':
         return 'Laporan';
+      case 'whatsapp-struk':
+        return 'WhatsApp';
       case 'pengaturan':
         return 'Pengaturan';
       default:

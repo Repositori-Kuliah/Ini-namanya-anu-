@@ -3,10 +3,8 @@ import { useApp } from '../context/AppContext';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import { publicAsset } from '../../lib/publicAsset';
 import { buildReceiptData } from '../../lib/receipt';
-import { canSendReceiptViaWhatsApp } from '../../lib/domain';
 import {
   buildReceiptLines,
-  buildWhatsAppReceiptUrl,
   loadMonoImage,
   printReceiptWithFallback,
   RECEIPT_DOTS_58MM,
@@ -21,11 +19,10 @@ const LOGO_DOTS_58MM = 96;
 const LOGO_DOTS_80MM = 144;
 
 export const ThermalReceiptModal: React.FC = () => {
-  const { receiptModalData, closeReceiptModal, storeSettings, currentUser, showToast } = useApp();
+  const { receiptModalData, closeReceiptModal, storeSettings } = useApp();
   const [isPrinting, setIsPrinting] = useState(false);
   const [logo, setLogo] = useState<MonoImage | null>(null);
   const [logoWidthDots, setLogoWidthDots] = useState<number>(0);
-  const canSendWhatsApp = canSendReceiptViaWhatsApp(currentUser?.role);
 
   const is80mm = storeSettings?.receiptPaperSize === '80mm';
   const receiptWidth = is80mm ? RECEIPT_WIDTH_80MM : RECEIPT_WIDTH_58MM;
@@ -92,14 +89,6 @@ export const ThermalReceiptModal: React.FC = () => {
     } finally {
       setIsPrinting(false);
     }
-  };
-
-  const handleWhatsApp = () => {
-    if (!canSendWhatsApp) {
-      showToast('Hanya owner yang dapat mengirim struk via WhatsApp', 'warning');
-      return;
-    }
-    window.open(buildWhatsAppReceiptUrl(receiptData, { width: receiptWidth }), '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -177,16 +166,6 @@ export const ThermalReceiptModal: React.FC = () => {
           >
             Tutup
           </button>
-          {canSendWhatsApp && (
-            <button
-              type="button"
-              onClick={handleWhatsApp}
-              className="flex-1 py-2.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chat</span>
-              <span>WhatsApp</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={handlePrint}

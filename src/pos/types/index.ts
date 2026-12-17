@@ -156,6 +156,7 @@ export interface BillItem {
 
 export interface TransactionRecord {
   id: string;
+  paymentId?: number;
   code: string; // e.g. #A014
   time: string; // e.g. 12:27
   at?: string;  // ISO timestamp for date filtering

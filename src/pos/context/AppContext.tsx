@@ -23,7 +23,8 @@ import { placeholderImage, isPlaceholder } from '../../lib/placeholder';
 
 export type AppView =
   | 'login' | 'meja-dan-pelanggan' | 'pesanan-baru' | 'checkout' | 'pembayaran'
-  | 'pantau-pesanan' | 'dashboard' | 'kelola-menu' | 'kelola-meja' | 'akun-staf-dan-role' | 'laporan' | 'pengaturan';
+  | 'pantau-pesanan' | 'dashboard' | 'kelola-menu' | 'kelola-meja' | 'akun-staf-dan-role' | 'laporan'
+  | 'whatsapp-struk' | 'pengaturan';
 
 interface ToastNotification { id: string; message: string; type?: 'success' | 'info' | 'warning' | 'error'; }
 type PayMethod = 'Tunai' | 'QRIS' | 'Kartu Debit';
@@ -163,7 +164,7 @@ const toStaffUser = (p: any, email: string): StaffUser => ({
 });
 const homeView = (r: UserRole): AppView => (r === 'kitchen' ? 'pantau-pesanan' : (r === 'admin' || r === 'owner') ? 'dashboard' : 'meja-dan-pelanggan');
 const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, AppView[]> = {
-  owner: ['dashboard', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'pengaturan'],
+  owner: ['dashboard', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'whatsapp-struk', 'pengaturan'],
   admin: ['dashboard', 'meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran', 'pantau-pesanan', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'pengaturan'],
   kasir: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
   cashier: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
@@ -1173,6 +1174,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     return {
       id: `trx-${p.payment_id}`,
+      paymentId: Number(p.payment_id),
       code: `#${allOrderNumbers || p.transaction_code || p.payment_id}`,
       time: hhmmColon(p.paid_at),
       at: p.paid_at,

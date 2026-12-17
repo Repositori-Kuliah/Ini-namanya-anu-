@@ -18,12 +18,13 @@ const KelolaMenuView = dynamic(() => import('./components/KelolaMenuView').then(
 const KelolaMejaView = dynamic(() => import('./components/KelolaMejaView').then((m) => m.KelolaMejaView), { ssr: false, loading: viewLoading });
 const KitchenDisplayView = dynamic(() => import('./components/KitchenDisplayView').then((m) => m.KitchenDisplayView), { ssr: false, loading: viewLoading });
 const LaporanView = dynamic(() => import('./components/LaporanView').then((m) => m.LaporanView), { ssr: false, loading: viewLoading });
+const WhatsAppReceiptsView = dynamic(() => import('./components/WhatsAppReceiptsView').then((m) => m.WhatsAppReceiptsView), { ssr: false, loading: viewLoading });
 const StaffManagementView = dynamic(() => import('./components/StaffManagementView').then((m) => m.StaffManagementView), { ssr: false, loading: viewLoading });
 const PengaturanView = dynamic(() => import('./components/PengaturanView').then((m) => m.PengaturanView), { ssr: false, loading: viewLoading });
 const ThermalReceiptModal = dynamic(() => import('./components/ThermalReceiptModal').then((m) => m.ThermalReceiptModal), { ssr: false, loading: viewLoading });
 
 const ALLOWED_VIEWS: Record<string, string[]> = {
-  owner: ['dashboard', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'pengaturan'],
+  owner: ['dashboard', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'whatsapp-struk', 'pengaturan'],
   admin: ['dashboard', 'meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran', 'pantau-pesanan', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'pengaturan'],
   kasir: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
   cashier: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
@@ -58,6 +59,8 @@ export const PosWorkspace: React.FC = () => {
         return <StaffManagementView />;
       case 'laporan':
         return <LaporanView />;
+      case 'whatsapp-struk':
+        return <WhatsAppReceiptsView />;
       case 'pengaturan':
         return <PengaturanView />;
       default:

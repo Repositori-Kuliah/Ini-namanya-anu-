@@ -18,6 +18,7 @@ import {
   canSendReceiptViaWhatsApp,
   escapeCsvCell,
   isLiveOrderStatus,
+  isWhatsAppReceiptPending,
   itemsSubtotal,
   nextTakeawayQueueLabel,
   padTableNumber,
@@ -154,4 +155,13 @@ test('buildWhatsAppShareUrl(): menyusun tautan wa.me dengan struk terenkode', ()
   const url = buildWhatsAppShareUrl(text);
   assert.equal(url.startsWith('https://wa.me/?text='), true);
   assert.equal(decodeURIComponent(url.split('?text=')[1]), text);
+});
+
+test('isWhatsAppReceiptPending(): sembunyikan pembayaran yang sudah pernah dikirim', () => {
+  const sent = new Set([101, 205]);
+  assert.equal(isWhatsAppReceiptPending(101, sent), false);
+  assert.equal(isWhatsAppReceiptPending(205, sent), false);
+  assert.equal(isWhatsAppReceiptPending(303, sent), true);
+  assert.equal(isWhatsAppReceiptPending(undefined, sent), false);
+  assert.equal(isWhatsAppReceiptPending(Number.NaN, sent), false);
 });
