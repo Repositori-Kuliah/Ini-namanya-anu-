@@ -40,107 +40,156 @@ export const WhatsAppReceiptsView: React.FC = () => {
     }
     setSentIds((prev) => new Set(prev).add(paymentId));
     void markWhatsAppReceiptSent(paymentId, currentUser?.id);
-    showToast('Struk ditandai sudah dikirim via WhatsApp', 'success');
+    showToast('Struk ditandai sudah dikirim dan hilang dari daftar.', 'success');
   };
 
   if (!isOwner) {
     return (
       <div className="max-w-[1720px] mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-8">
-        <div className="rounded-2xl border border-[#ebe8e3] bg-white p-6 text-center">
-          <span className="material-symbols-outlined text-[#ba1a1a] text-[32px]">lock</span>
-          <h2 className="font-serif font-bold text-lg text-[#1c1c19] mt-2">Khusus Owner</h2>
-          <p className="text-xs text-[#847374] mt-1">Hanya owner yang dapat mengirim struk melalui WhatsApp.</p>
+        <div className="max-w-md rounded-2xl border border-[#ebe8e3] bg-white p-6">
+          <span className="material-symbols-outlined text-[#3d1018] text-[28px]" aria-hidden="true">lock</span>
+          <h1 className="font-serif font-bold text-xl text-[#1c1c19] mt-3">Khusus owner</h1>
+          <p className="text-sm text-[#524344] mt-1.5 leading-relaxed">
+            Halaman ini hanya bisa dibuka oleh owner outlet.
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-[1720px] mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-8 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
-        <div>
-          <h1 className="font-serif font-bold text-xl sm:text-2xl text-[#1c1c19]">Kirim Struk WhatsApp</h1>
-          <p className="text-xs text-[#847374] mt-1">
-            Daftar pembayaran lunas hari ini yang belum pernah dikirim struknya via WhatsApp.
+    <div className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-10">
+      <header className="flex flex-col gap-5 border-b border-[#ebe8e3] pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="max-w-xl">
+          <h1 className="font-serif font-bold text-2xl sm:text-3xl text-[#3d1018] leading-tight">
+            Kirim struk via WhatsApp
+          </h1>
+          <p className="text-sm text-[#524344] leading-relaxed mt-2">
+            Struk dari pembayaran lunas hari ini yang belum dikirim ke pelanggan. Setelah dikirim, struk tidak muncul lagi di daftar ini.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-[#1b3b22]/10 px-3 py-1.5 text-[11px] font-bold text-[#1b3b22]">
-          <span className="material-symbols-outlined text-[15px]">chat</span>
-          {pendingTransactions.length} struk menunggu
-        </span>
-      </div>
-
-      {loadingSent ? (
-        <div className="rounded-2xl border border-[#ebe8e3] bg-white p-8 text-center text-xs text-[#847374]">
-          Memuat status pengiriman struk…
+        <div className="flex items-end gap-3 shrink-0">
+          <span className="font-serif font-bold text-5xl sm:text-6xl leading-none text-[#3d1018] tabular-nums">
+            {loadingSent ? '-' : pendingTransactions.length}
+          </span>
+          <div className="pb-0.5 text-xs text-[#524344] leading-snug">
+            <span className="block font-semibold text-[#1c1c19]">struk menunggu</span>
+            <span>pembayaran hari ini</span>
+          </div>
         </div>
-      ) : pendingTransactions.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#d7c2c2] bg-white p-8 text-center">
-          <span className="material-symbols-outlined text-[#1b3b22] text-[36px]">mark_chat_read</span>
-          <h2 className="font-serif font-bold text-base text-[#1c1c19] mt-2">Semua struk sudah dikirim</h2>
-          <p className="text-xs text-[#847374] mt-1">
-            Tidak ada pembayaran lunas yang menunggu pengiriman struk via WhatsApp.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          {pendingTransactions.map((trx) => {
-            const paymentId = trx.paymentId as number;
-            const bill = billFromTransaction(trx);
-            const receiptData = buildReceiptData(bill, storeSettings);
-            const whatsappUrl = buildWhatsAppReceiptUrl(receiptData, { width: receiptWidth });
-            const methodLabel = trx.method === 'Kartu Debit' ? 'Debit' : trx.method;
+      </header>
 
-            return (
-              <article key={trx.id} className="rounded-2xl border border-[#ebe8e3] bg-white p-4 shadow-xs flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-[#1c1c19]">{trx.code}</span>
-                      <span className="rounded-full bg-[#f0ede9] px-2 py-0.5 text-[10px] font-semibold text-[#524344]">
-                        {methodLabel}
-                      </span>
+      <section className="mt-5" aria-label="Daftar struk yang belum dikirim via WhatsApp">
+        {loadingSent ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl border border-[#ebe8e3] bg-white overflow-hidden"
+          >
+            <span className="sr-only">Memuat daftar struk.</span>
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className="flex items-center justify-between gap-4 border-b border-dashed border-[#ebe8e3] px-5 py-5 last:border-b-0 motion-safe:animate-pulse motion-reduce:animate-none"
+              >
+                <div className="flex items-center gap-4 w-full">
+                  <div className="h-8 w-20 rounded-lg bg-[#f0ede9]" />
+                  <div className="space-y-2 flex-1">
+                    <div className="h-3 w-32 rounded bg-[#f0ede9]" />
+                    <div className="h-2.5 w-44 rounded bg-[#f6f3ee]" />
+                  </div>
+                </div>
+                <div className="h-9 w-28 rounded-xl bg-[#f0ede9]" />
+              </div>
+            ))}
+          </div>
+        ) : pendingTransactions.length === 0 ? (
+          <div className="rounded-2xl border border-[#ebe8e3] bg-white px-5 py-12 sm:px-8 sm:py-14 text-center">
+            <span className="material-symbols-outlined text-[#1b3b22] text-[32px]" aria-hidden="true">mark_chat_read</span>
+            <h2 className="font-serif font-bold text-xl text-[#1c1c19] mt-3">Semua struk sudah dikirim</h2>
+            <p className="text-sm text-[#524344] max-w-sm mx-auto mt-2 leading-relaxed">
+              Tidak ada struk yang menunggu. Struk baru muncul di sini setelah pembayaran dicatat lunas.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-[#ebe8e3] bg-white overflow-hidden shadow-[0_1px_0_rgba(61,16,24,0.04)]">
+            <ul className="divide-y divide-dashed divide-[#d7c2c2]">
+              {pendingTransactions.map((trx) => {
+                const paymentId = trx.paymentId as number;
+                const bill = billFromTransaction(trx);
+                const receiptData = buildReceiptData(bill, storeSettings);
+                const whatsappUrl = buildWhatsAppReceiptUrl(receiptData, { width: receiptWidth });
+                const methodLabel = trx.method === 'Kartu Debit' ? 'Debit' : trx.method;
+                const itemCount = bill.itemCount || bill.items.reduce((sum, item) => sum + item.quantity, 0);
+
+                return (
+                  <li
+                    key={trx.id}
+                    className="grid gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6"
+                  >
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-1">
+                      <div className="row-span-2 min-w-[5.5rem]">
+                        <span className="font-serif font-bold text-xl sm:text-2xl text-[#3d1018] leading-tight block">
+                          {trx.typeMeja}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#524344] mt-1">
+                          <span className="material-symbols-outlined text-[14px] text-[#994703]" aria-hidden="true">
+                            {trx.source === 'QR meja' ? 'qr_code_2' : 'point_of_sale'}
+                          </span>
+                          {trx.source}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#1c1c19] truncate">{trx.code}</p>
+                        <p className="text-xs text-[#524344] mt-0.5 truncate">
+                          {trx.time} WIB · {bill.customerName || 'Pelanggan'}
+                        </p>
+                      </div>
+
+                      <div className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#524344]">
+                        <span>{methodLabel}</span>
+                        <span className="text-[#d7c2c2]" aria-hidden="true">|</span>
+                        <span>{itemCount} item</span>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-[#847374] mt-1 font-mono">{trx.time} WIB • {trx.typeMeja}</p>
-                  </div>
-                  <span className="material-symbols-outlined text-[#3d1018] text-[22px] shrink-0">receipt_long</span>
-                </div>
 
-                <div className="rounded-xl bg-[#fcf9f4] border border-[#ebe8e3] p-3 flex items-end justify-between gap-2">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide font-bold text-[#847374]">Total Bayar</p>
-                    <p className="font-bold text-lg text-[#1c1c19] tabular-nums">
-                      Rp {trx.total.toLocaleString('id-ID')}
-                    </p>
-                  </div>
-                  <span className="text-[11px] text-[#524344]">{trx.source}</span>
-                </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 lg:justify-end">
+                      <div className="lg:text-right">
+                        <p className="text-[10px] text-[#524344] font-semibold">Total bayar</p>
+                        <p className="font-serif font-bold text-lg sm:text-xl text-[#1c1c19] tabular-nums leading-tight">
+                          Rp {trx.total.toLocaleString('id-ID')}
+                        </p>
+                      </div>
 
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openReceiptModal(bill)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f0ede9] hover:bg-[#ebe8e3] px-3 py-2.5 text-[11px] font-semibold text-[#3d1018] cursor-pointer transition-colors"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">visibility</span>
-                    Pratinjau
-                  </button>
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => handleSend(paymentId)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] px-3 py-2.5 text-[11px] font-bold text-white cursor-pointer transition-colors"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chat</span>
-                    Kirim WhatsApp
-                  </a>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                      <div className="flex items-center gap-2 w-full sm:w-auto lg:ml-3">
+                        <button
+                          type="button"
+                          onClick={() => openReceiptModal(bill)}
+                          className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl border border-[#d7c2c2] bg-white hover:bg-[#f6f3ee] active:scale-[0.98] px-3.5 py-2 text-xs font-semibold text-[#3d1018] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d1018]"
+                        >
+                          <span className="material-symbols-outlined text-[17px]" aria-hidden="true">receipt_long</span>
+                          Lihat struk
+                        </button>
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => handleSend(paymentId)}
+                          className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] active:scale-[0.98] px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b3b22]"
+                        >
+                          <span className="material-symbols-outlined text-[17px]" aria-hidden="true">chat</span>
+                          Kirim via WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </section>
     </div>
   );
 };
