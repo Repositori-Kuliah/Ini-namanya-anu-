@@ -29,6 +29,7 @@ import {
   validateCashPayment,
 } from '../src/lib/domain.ts';
 import { placeholderImage } from '../src/lib/placeholder.ts';
+import { buildReceiptPdfBytes } from '../src/lib/pdf.ts';
 
 // --- Aturan dasar yang harus tetap berlaku (LILOS) ---
 
@@ -164,4 +165,23 @@ test('isWhatsAppReceiptPending(): sembunyikan pembayaran yang sudah pernah dikir
   assert.equal(isWhatsAppReceiptPending(303, sent), true);
   assert.equal(isWhatsAppReceiptPending(undefined, sent), false);
   assert.equal(isWhatsAppReceiptPending(Number.NaN, sent), false);
+});
+
+test('buildReceiptPdfBytes(): menyusun PDF struk 58mm dan 80mm dengan teks yang aman', () => {
+  const lines = [
+    { text: 'RAWON GUSTI', bold: true },
+    { text: 'TOTAL 115.500' },
+    { text: 'Catatan (pedas)' },
+  ];
+  const pdf58 = new TextDecoder().decode(buildReceiptPdfBytes(lines, { width: 32 }));
+  assert.equal(pdf58.startsWith('%PDF-1.4'), true);
+  assert.match(pdf58, /\/MediaBox \[0 0 164\.41 /);
+  assert.match(pdf58, /Courier-Bold/);
+  assert.match(pdf58, /RAWON GUSTI/);
+  assert.match(pdf58, /\\\(pedas\\\)/);
+  assert.equal(pdf58.includes('startxref'), true);
+  assert.equal(pdf58.trimEnd().endsWith('%%EOF'), true);
+
+  const pdf80 = new TextDecoder().decode(buildReceiptPdfBytes(lines, { width: 48 }));
+  assert.match(pdf80, /\/MediaBox \[0 0 226\.77 /);
 });

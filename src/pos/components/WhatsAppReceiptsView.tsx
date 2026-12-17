@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { billFromTransaction, buildReceiptData } from '../../lib/receipt';
-import { buildWhatsAppReceiptUrl, RECEIPT_WIDTH_58MM, RECEIPT_WIDTH_80MM } from '../../lib/escpos';
+import { RECEIPT_WIDTH_58MM, RECEIPT_WIDTH_80MM, shareReceiptPdf } from '../../lib/escpos';
 import { canSendReceiptViaWhatsApp, isWhatsAppReceiptPending } from '../../lib/domain';
 import { loadSentWhatsAppPaymentIds, markWhatsAppReceiptSent } from '../../lib/whatsappReceiptLog';
+import type { TransactionRecord } from '../types';
 
 export const WhatsAppReceiptsView: React.FC = () => {
   const { transactions, storeSettings, currentUser, showToast, openReceiptModal } = useApp();
   const [sentIds, setSentIds] = useState<Set<number>>(new Set());
   const [loadingSent, setLoadingSent] = useState(true);
+  const [sharingId, setSharingId] = useState<number | null>(null);
 
   const isOwner = canSendReceiptViaWhatsApp(currentUser?.role);
   const receiptWidth = storeSettings?.receiptPaperSize === '80mm' ? RECEIPT_WIDTH_80MM : RECEIPT_WIDTH_58MM;
@@ -33,14 +35,38 @@ export const WhatsAppReceiptsView: React.FC = () => {
     [transactions, sentIds],
   );
 
-  const handleSend = (paymentId: number) => {
+  const handleShare = async (trx: TransactionRecord) => {
     if (!isOwner) {
       showToast('Hanya owner yang dapat mengirim struk via WhatsApp', 'warning');
       return;
     }
-    setSentIds((prev) => new Set(prev).add(paymentId));
-    void markWhatsAppReceiptSent(paymentId, currentUser?.id);
-    showToast('Struk ditandai sudah dikirim dan hilang dari daftar.', 'success');
+    const paymentId = trx.paymentId;
+    if (typeof paymentId !== 'number' || sharingId !== null) return;
+
+    setSharingId(paymentId);
+    try {
+      const bill = billFromTransaction(trx);
+      const receiptData = buildReceiptData(bill, storeSettings);
+      const outcome = await shareReceiptPdf(receiptData, {
+        width: receiptWidth,
+        fileName: `struk-${bill.billNumber}`,
+      });
+      if (outcome === 'cancelled') return;
+
+      setSentIds((prev) => new Set(prev).add(paymentId));
+      void markWhatsAppReceiptSent(paymentId, currentUser?.id);
+      showToast(
+        outcome === 'shared'
+          ? 'Struk dibagikan dan ditandai sudah dikirim.'
+          : 'PDF struk diunduh dan ditandai sudah dikirim.',
+        'success',
+      );
+    } catch (error) {
+      console.warn('Share receipt PDF error:', error);
+      showToast('Gagal menyiapkan PDF struk. Coba lagi.', 'warning');
+    } finally {
+      setSharingId(null);
+    }
   };
 
   if (!isOwner) {
@@ -58,14 +84,14 @@ export const WhatsAppReceiptsView: React.FC = () => {
   }
 
   return (
-    <div className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-10">
+    <div className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-10">
       <header className="flex flex-col gap-5 border-b border-[#ebe8e3] pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-xl">
           <h1 className="font-serif font-bold text-2xl sm:text-3xl text-[#3d1018] leading-tight">
             Kirim struk via WhatsApp
           </h1>
           <p className="text-sm text-[#524344] leading-relaxed mt-2">
-            Struk dari pembayaran lunas hari ini yang belum dikirim ke pelanggan. Setelah dikirim, struk tidak muncul lagi di daftar ini.
+            Struk dari pembayaran lunas hari ini yang belum dikirim ke pelanggan. Setelah dibagikan, struk tidak muncul lagi di daftar ini.
           </p>
         </div>
         <div className="flex items-end gap-3 shrink-0">
@@ -117,10 +143,9 @@ export const WhatsAppReceiptsView: React.FC = () => {
               {pendingTransactions.map((trx) => {
                 const paymentId = trx.paymentId as number;
                 const bill = billFromTransaction(trx);
-                const receiptData = buildReceiptData(bill, storeSettings);
-                const whatsappUrl = buildWhatsAppReceiptUrl(receiptData, { width: receiptWidth });
                 const methodLabel = trx.method === 'Kartu Debit' ? 'Debit' : trx.method;
                 const itemCount = bill.itemCount || bill.items.reduce((sum, item) => sum + item.quantity, 0);
+                const isSharing = sharingId === paymentId;
 
                 return (
                   <li
@@ -171,16 +196,17 @@ export const WhatsAppReceiptsView: React.FC = () => {
                           <span className="material-symbols-outlined text-[17px]" aria-hidden="true">receipt_long</span>
                           Lihat struk
                         </button>
-                        <a
-                          href={whatsappUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => handleSend(paymentId)}
-                          className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] active:scale-[0.98] px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b3b22]"
+                        <button
+                          type="button"
+                          onClick={() => void handleShare(trx)}
+                          disabled={sharingId !== null}
+                          className="inline-flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] active:scale-[0.98] disabled:opacity-60 disabled:cursor-wait px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b3b22]"
                         >
-                          <span className="material-symbols-outlined text-[17px]" aria-hidden="true">chat</span>
-                          Kirim via WhatsApp
-                        </a>
+                          <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                            {isSharing ? 'hourglass_top' : 'share'}
+                          </span>
+                          {isSharing ? 'Menyiapkan PDF...' : 'Bagikan PDF'}
+                        </button>
                       </div>
                     </div>
                   </li>
