@@ -87,6 +87,11 @@ export const escapeCsvCell = (value: unknown): string => {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
+export const canSendReceiptViaWhatsApp = (role?: string | null): boolean => role === 'owner';
+
+export const buildWhatsAppShareUrl = (text: string): string =>
+  `https://wa.me/?text=${encodeURIComponent(text)}`;
+
 export const NEXT: Record<string, string> = { submitted: 'preparing', preparing: 'ready', ready: 'served' };
 export const LABEL: Record<string, string> = { submitted: 'Terkirim', preparing: 'Diproses', ready: 'Siap diantar', served: 'Disajikan' };
 export const itemsSubtotal = (items: { unit_price: number; quantity: number }[]) => sum(items.map((i) => i.unit_price * i.quantity));

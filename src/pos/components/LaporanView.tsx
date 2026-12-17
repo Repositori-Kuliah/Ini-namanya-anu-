@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { escapeCsvCell, today } from '../../lib/domain';
 import { fetchPaid } from '../../lib/report';
+import { billFromTransaction } from '../../lib/receipt';
 import { TransactionRecord } from '../types';
 import { CustomDatePicker } from './CustomDatePicker';
 
@@ -703,12 +704,13 @@ export const LaporanView: React.FC = () => {
                   {storeSettings.taxName || 'PB1'} ({storeSettings.enableTax === false ? '0%' : `${storeSettings.taxRate ?? 10}%`})
                 </th>
                 <th className="py-2.5 px-3.5 text-right">Total Bayar</th>
+                <th className="py-2.5 px-3.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#ebe8e3]">
               {filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-xs text-[#847374]">
+                  <td colSpan={9} className="py-8 text-center text-xs text-[#847374]">
                     Tidak ada data transaksi yang sesuai dengan filter tanggal atau metode ini.
                   </td>
                 </tr>
@@ -733,6 +735,16 @@ export const LaporanView: React.FC = () => {
                     <td className="py-2.5 px-3.5 text-right font-bold text-[#1c1c19] tabular-nums">
                       Rp {trx.total.toLocaleString('id-ID')}
                     </td>
+                    <td className="py-2.5 px-3.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openReceiptModal(billFromTransaction(trx))}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#f0ede9] hover:bg-[#ebe8e3] px-2.5 py-1.5 text-[11px] font-semibold text-[#3d1018] cursor-pointer transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">receipt_long</span>
+                        Struk
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -748,27 +760,6 @@ export const LaporanView: React.FC = () => {
             </div>
           ) : (
             filteredTransactions.map((trx) => {
-              const bill = trx.billData || {
-                id: trx.id,
-                billNumber: trx.code.replace('#', ''),
-                tableNumber: trx.typeMeja.replace('Meja ', ''),
-                customerName: 'Pelanggan',
-                guestCount: 1,
-                itemCount: 1,
-                items: [{ name: 'Pesanan Meja Restoran', quantity: 1, price: trx.subtotal }],
-                subtotal: trx.subtotal,
-                serviceFee: trx.billData?.serviceFee ?? (trx.total > trx.subtotal + trx.tax ? (trx.total - trx.subtotal - trx.tax) : 0),
-                tax: trx.tax,
-                total: trx.total,
-                requestedAt: trx.time,
-                elapsedMinutesAgo: 0,
-                waiterName: trx.source,
-                openedAtTime: `${trx.time} WIB`,
-                status: 'lunas',
-                paymentMethod: trx.method.toLowerCase() as any,
-                paidAtTime: `${trx.at ? new Date(trx.at).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''} ${trx.time} WIB`,
-              };
-
               return (
                 <div key={trx.id} className="p-3.5 space-y-2 hover:bg-[#fcfaf7] transition-colors">
                   <div className="flex items-center justify-between">
@@ -796,6 +787,15 @@ export const LaporanView: React.FC = () => {
                       </span>
                     </div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => openReceiptModal(billFromTransaction(trx))}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#f0ede9] hover:bg-[#ebe8e3] px-3 py-2 text-[11px] font-semibold text-[#3d1018] cursor-pointer transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">receipt_long</span>
+                    Lihat Struk
+                  </button>
                 </div>
               );
             })

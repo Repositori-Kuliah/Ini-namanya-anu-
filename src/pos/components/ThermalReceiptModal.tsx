@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import { publicAsset } from '../../lib/publicAsset';
+import { buildReceiptData } from '../../lib/receipt';
+import { canSendReceiptViaWhatsApp } from '../../lib/domain';
 import {
   buildReceiptLines,
-  formatReceiptDate,
+  buildWhatsAppReceiptUrl,
   loadMonoImage,
   printReceiptWithFallback,
   RECEIPT_DOTS_58MM,
@@ -12,34 +14,18 @@ import {
   RECEIPT_WIDTH_58MM,
   RECEIPT_WIDTH_80MM,
   type MonoImage,
-  type ReceiptCharge,
-  type ReceiptData,
-  type ReceiptRow,
 } from '../../lib/escpos';
 
 // Lebar logo dalam titik printer (~25% lebar kertas, sebanding dengan contoh struk).
 const LOGO_DOTS_58MM = 96;
 const LOGO_DOTS_80MM = 144;
 
-const STORE_NAME = 'RAWON GUSTI';
-const STORE_ADDRESS = [
-  'Ruko Sentra',
-  'Jl. Taman Internasional No. A5',
-  'Sambikerep, Surabaya',
-  'Telp: +62 812-4890-7556',
-];
-const PAYMENT_LABEL: Record<string, string> = {
-  tunai: 'TUNAI',
-  qris: 'QRIS',
-  debit: 'DEBIT',
-  split: 'SPLIT',
-};
-
 export const ThermalReceiptModal: React.FC = () => {
-  const { receiptModalData, closeReceiptModal, storeSettings } = useApp();
+  const { receiptModalData, closeReceiptModal, storeSettings, currentUser, showToast } = useApp();
   const [isPrinting, setIsPrinting] = useState(false);
   const [logo, setLogo] = useState<MonoImage | null>(null);
   const [logoWidthDots, setLogoWidthDots] = useState<number>(0);
+  const canSendWhatsApp = canSendReceiptViaWhatsApp(currentUser?.role);
 
   const is80mm = storeSettings?.receiptPaperSize === '80mm';
   const receiptWidth = is80mm ? RECEIPT_WIDTH_80MM : RECEIPT_WIDTH_58MM;
@@ -80,59 +66,10 @@ export const ThermalReceiptModal: React.FC = () => {
     };
   }, [receiptModalData, logo, logoWidthDots, targetLogoDots]);
 
-  const receiptData = useMemo<ReceiptData | null>(() => {
-    const bill = receiptModalData;
-    if (!bill) return null;
-
-    const tableDigits = String(bill.tableNumber).replace(/[^0-9]/g, '');
-    const infoRows: ReceiptRow[] = [
-      { label: 'Waktu', value: bill.paidAtTime || formatReceiptDate(new Date()) },
-      { label: 'No. Bill', value: bill.billNumber },
-    ];
-    if (bill.isTakeaway) {
-      infoRows.push(
-        { label: 'Layanan', value: 'BAWA PULANG' },
-        { label: 'No. Antrean', value: String(bill.takeawayQueue || bill.tableNumber) },
-      );
-    } else {
-      infoRows.push({ label: 'Meja', value: tableDigits ? tableDigits.padStart(2, '0') : String(bill.tableNumber) });
-    }
-    infoRows.push({ label: 'Pelanggan', value: bill.customerName || 'Tamu' });
-
-    const charges: ReceiptCharge[] = [];
-    if (bill.serviceFee > 0) {
-      charges.push({
-        label: `${storeSettings?.serviceChargeName || 'Layanan'} ${storeSettings?.serviceChargeRate ?? 5}%`,
-        amount: bill.serviceFee,
-      });
-    }
-    if (bill.tax > 0) {
-      charges.push({
-        label: `${storeSettings?.taxName || 'PB1'} ${storeSettings?.taxRate ?? 10}%`,
-        amount: bill.tax,
-      });
-    }
-
-    return {
-      storeName: STORE_NAME,
-      addressLines: STORE_ADDRESS,
-      infoRows,
-      items: bill.items.map((item) => ({
-        name: item.name,
-        quantity: item.quantity,
-        unitPrice: item.price,
-        subtotal: item.price * item.quantity,
-        notes: item.notes || undefined,
-      })),
-      subtotal: bill.subtotal,
-      charges,
-      total: bill.total,
-      paymentLabel: PAYMENT_LABEL[bill.paymentMethod || 'tunai'] || 'TUNAI',
-      amountPaid: bill.cashTendered || bill.total,
-      changeAmount: bill.changeAmount || 0,
-      footerLines: ['Terima kasih!', 'Atas kunjungan Anda'],
-    };
-  }, [receiptModalData, storeSettings]);
+  const receiptData = useMemo(
+    () => (receiptModalData ? buildReceiptData(receiptModalData, storeSettings) : null),
+    [receiptModalData, storeSettings],
+  );
 
   const lines = useMemo(
     () => (receiptData ? buildReceiptLines(receiptData, receiptWidth) : []),
@@ -155,6 +92,14 @@ export const ThermalReceiptModal: React.FC = () => {
     } finally {
       setIsPrinting(false);
     }
+  };
+
+  const handleWhatsApp = () => {
+    if (!canSendWhatsApp) {
+      showToast('Hanya owner yang dapat mengirim struk via WhatsApp', 'warning');
+      return;
+    }
+    window.open(buildWhatsAppReceiptUrl(receiptData, { width: receiptWidth }), '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -232,6 +177,16 @@ export const ThermalReceiptModal: React.FC = () => {
           >
             Tutup
           </button>
+          {canSendWhatsApp && (
+            <button
+              type="button"
+              onClick={handleWhatsApp}
+              className="flex-1 py-2.5 rounded-xl bg-[#1b3b22] hover:bg-[#245230] text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chat</span>
+              <span>WhatsApp</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handlePrint}

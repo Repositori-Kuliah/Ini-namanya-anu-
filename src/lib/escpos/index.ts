@@ -14,6 +14,7 @@ export * from './receipt'
 export * from './text'
 export * from './printer'
 export * from './image'
+export * from './whatsapp'
 
 import { renderEscposReceipt, type RenderReceiptOptions } from './receipt'
 import { renderTextReceipt } from './text'

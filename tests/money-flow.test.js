@@ -14,6 +14,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bill,
+  buildWhatsAppShareUrl,
+  canSendReceiptViaWhatsApp,
   escapeCsvCell,
   isLiveOrderStatus,
   itemsSubtotal,
@@ -136,4 +138,20 @@ test('placeholderImage(): sanitasi karakter berbahaya pada inisial SVG', () => {
   assert.equal(uri.startsWith('data:image/svg+xml;utf8,'), true);
   assert.equal(decodeURIComponent(uri).includes('<script'), false);
   assert.equal(decodeURIComponent(uri).includes('&'), false);
+});
+
+test('canSendReceiptViaWhatsApp(): hanya owner yang boleh mengirim struk', () => {
+  assert.equal(canSendReceiptViaWhatsApp('owner'), true);
+  assert.equal(canSendReceiptViaWhatsApp('admin'), false);
+  assert.equal(canSendReceiptViaWhatsApp('kasir'), false);
+  assert.equal(canSendReceiptViaWhatsApp('kitchen'), false);
+  assert.equal(canSendReceiptViaWhatsApp(null), false);
+  assert.equal(canSendReceiptViaWhatsApp(undefined), false);
+});
+
+test('buildWhatsAppShareUrl(): menyusun tautan wa.me dengan struk terenkode', () => {
+  const text = 'RAWON GUSTI\nTOTAL 115.500\nTerima kasih!';
+  const url = buildWhatsAppShareUrl(text);
+  assert.equal(url.startsWith('https://wa.me/?text='), true);
+  assert.equal(decodeURIComponent(url.split('?text=')[1]), text);
 });
