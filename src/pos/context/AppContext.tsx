@@ -10,6 +10,7 @@ import {
   isLiveOrderStatus,
   itemsSubtotal,
   nextTakeawayQueueLabel,
+  normalizeVoidReason,
   padTableNumber,
   safeErrorMessage,
   sanitizeImageUrl,
@@ -24,7 +25,7 @@ import { placeholderImage, isPlaceholder } from '../../lib/placeholder';
 export type AppView =
   | 'login' | 'meja-dan-pelanggan' | 'pesanan-baru' | 'checkout' | 'pembayaran'
   | 'pantau-pesanan' | 'dashboard' | 'kelola-menu' | 'kelola-meja' | 'akun-staf-dan-role' | 'laporan'
-  | 'whatsapp-struk' | 'pengaturan';
+  | 'whatsapp-struk' | 'audit-void' | 'pengaturan';
 
 interface ToastNotification { id: string; message: string; type?: 'success' | 'info' | 'warning' | 'error'; }
 type PayMethod = 'Tunai' | 'QRIS' | 'Kartu Debit';
@@ -164,8 +165,8 @@ const toStaffUser = (p: any, email: string): StaffUser => ({
 });
 const homeView = (r: UserRole): AppView => (r === 'kitchen' ? 'pantau-pesanan' : (r === 'admin' || r === 'owner') ? 'dashboard' : 'meja-dan-pelanggan');
 const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, AppView[]> = {
-  owner: ['dashboard', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'whatsapp-struk', 'pengaturan'],
-  admin: ['dashboard', 'meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran', 'pantau-pesanan', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'pengaturan'],
+  owner: ['dashboard', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'whatsapp-struk', 'audit-void', 'pengaturan'],
+  admin: ['dashboard', 'meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran', 'pantau-pesanan', 'kelola-menu', 'kelola-meja', 'akun-staf-dan-role', 'laporan', 'audit-void', 'pengaturan'],
   kasir: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
   cashier: ['meja-dan-pelanggan', 'pesanan-baru', 'checkout', 'pembayaran'],
   kitchen: ['pantau-pesanan'],
@@ -1258,6 +1259,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const { data: voidRes, error: sErr } = await supabase.rpc('pos_void_table_session', {
               p_session_id: activeSession.session_id,
               p_cancel_orders: true,
+              p_reason: null,
             });
             if (sErr || voidRes?.error) {
               showToast('Gagal mengubah status meja: ' + safeErrorMessage(sErr || voidRes?.error), 'warning');
@@ -1333,6 +1335,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const { data, error } = await supabase.rpc('pos_void_table_session', {
       p_session_id: targetSessionId,
       p_cancel_orders: true,
+      p_reason: null,
     });
     if (error || data?.error) {
       showToast('Gagal mengosongkan meja: ' + safeErrorMessage(error || data?.error), 'warning');
@@ -1342,7 +1345,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Meja ${target?.number || tableNumberOrSessionId} berhasil dikosongkan`, 'success');
   };
 
-  const voidTableOrder = async (tableNumberOrSessionId: string | number, reason = 'Dibatalkan oleh kasir') => {
+  const voidTableOrder = async (tableNumberOrSessionId: string | number, reason?: string) => {
+    const cleanReason = normalizeVoidReason(reason);
+    if (!cleanReason) {
+      showToast('Alasan pembatalan wajib diisi (3-200 karakter)', 'warning');
+      return;
+    }
     const target = tables.find((t) => t.number === String(tableNumberOrSessionId) || t.sessionId === Number(tableNumberOrSessionId));
     const targetSessionId = target?.sessionId || (typeof tableNumberOrSessionId === 'number' ? tableNumberOrSessionId : undefined);
 
@@ -1350,6 +1358,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const { data, error } = await supabase.rpc('pos_void_table_session', {
         p_session_id: targetSessionId,
         p_cancel_orders: true,
+        p_reason: cleanReason,
       });
       if (error || data?.error) {
         showToast('Gagal membatalkan pesanan meja: ' + safeErrorMessage(error || data?.error), 'warning');
@@ -1364,9 +1373,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const voidOrderItem = async (
     tableNumberOrSessionId: string | number,
     item: OrderItemSummary,
-    reason = 'Salah input kasir',
+    reason?: string,
     qtyToVoid?: number
   ) => {
+    const cleanReason = normalizeVoidReason(reason);
+    if (!cleanReason) {
+      showToast('Alasan pembatalan wajib diisi (3-200 karakter)', 'warning');
+      return;
+    }
     const target = tables.find((t) => t.number === String(tableNumberOrSessionId) || t.sessionId === Number(tableNumberOrSessionId));
     const targetSessionId = target?.sessionId || (typeof tableNumberOrSessionId === 'number' ? tableNumberOrSessionId : undefined);
 
@@ -1385,6 +1399,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const { data, error } = await supabase.rpc('pos_void_order_item', {
         p_order_item_id: Number(item.orderItemId),
         p_qty_to_void: cancelQty,
+        p_reason: cleanReason,
       });
       if (error || data?.error) {
         showToast('Gagal menghapus item: ' + safeErrorMessage(error || data?.error), 'warning');

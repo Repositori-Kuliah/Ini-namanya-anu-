@@ -97,6 +97,11 @@ export const isWhatsAppReceiptPending = (
   sentIds: ReadonlySet<number>,
 ): boolean => typeof paymentId === 'number' && Number.isFinite(paymentId) && !sentIds.has(paymentId);
 
+export const normalizeVoidReason = (value: unknown): string | null => {
+  const reason = typeof value === 'string' ? value.trim() : '';
+  return reason.length >= 3 && reason.length <= 200 ? reason : null;
+};
+
 export const NEXT: Record<string, string> = { submitted: 'preparing', preparing: 'ready', ready: 'served' };
 export const LABEL: Record<string, string> = { submitted: 'Terkirim', preparing: 'Diproses', ready: 'Siap diantar', served: 'Disajikan' };
 export const itemsSubtotal = (items: { unit_price: number; quantity: number }[]) => sum(items.map((i) => i.unit_price * i.quantity));

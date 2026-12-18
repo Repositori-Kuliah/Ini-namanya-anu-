@@ -19,6 +19,7 @@ import {
   escapeCsvCell,
   isLiveOrderStatus,
   isWhatsAppReceiptPending,
+  normalizeVoidReason,
   itemsSubtotal,
   nextTakeawayQueueLabel,
   padTableNumber,
@@ -165,6 +166,15 @@ test('isWhatsAppReceiptPending(): sembunyikan pembayaran yang sudah pernah dikir
   assert.equal(isWhatsAppReceiptPending(303, sent), true);
   assert.equal(isWhatsAppReceiptPending(undefined, sent), false);
   assert.equal(isWhatsAppReceiptPending(Number.NaN, sent), false);
+});
+
+test('normalizeVoidReason(): alasan pembatalan wajib 3-200 karakter', () => {
+  assert.equal(normalizeVoidReason('  salah input  '), 'salah input');
+  assert.equal(normalizeVoidReason('Pelanggan membatalkan'), 'Pelanggan membatalkan');
+  assert.equal(normalizeVoidReason('ab'), null);
+  assert.equal(normalizeVoidReason('   '), null);
+  assert.equal(normalizeVoidReason(null), null);
+  assert.equal(normalizeVoidReason('x'.repeat(201)), null);
 });
 
 test('buildReceiptPdfBytes(): menyusun PDF struk 58mm dan 80mm dengan teks yang aman', () => {

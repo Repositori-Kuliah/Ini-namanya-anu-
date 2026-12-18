@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { TableItem, OrderItemSummary } from '../types';
+import { normalizeVoidReason } from '../../lib/domain';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import { useScrollDirection } from '../../lib/useScrollDirection';
 
@@ -28,7 +29,9 @@ const MejaPelangganViewInner: React.FC = () => {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<OrderItemSummary | null>(null);
   const [deleteQty, setDeleteQty] = useState<number>(1);
+  const [voidItemReason, setVoidItemReason] = useState('');
   const [isCancelTableModalOpen, setIsCancelTableModalOpen] = useState(false);
+  const [voidTableReason, setVoidTableReason] = useState('');
   const [isDesktop, setIsDesktop] = useState(false);
 
   const isDesktopViewport = () =>
@@ -325,6 +328,7 @@ const MejaPelangganViewInner: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
+                            setVoidItemReason('');
                             setItemToDelete(item);
                             setDeleteQty(item.quantity);
                           }}
@@ -375,7 +379,10 @@ const MejaPelangganViewInner: React.FC = () => {
                 {/* Tombol Batalkan Seluruh Pesanan Meja */}
                 <button
                   type="button"
-                  onClick={() => setIsCancelTableModalOpen(true)}
+                  onClick={() => {
+                    setVoidTableReason('');
+                    setIsCancelTableModalOpen(true);
+                  }}
                   className="w-full py-2.5 px-3 rounded-xl bg-[#ba1a1a] hover:bg-[#93000a] text-white font-bold text-xs transition-colors cursor-pointer flex items-center justify-center mt-1 shadow-xs"
                 >
                   <span>Batalkan Seluruh Pesanan Meja {selectedTable.number}</span>
@@ -466,7 +473,8 @@ const MejaPelangganViewInner: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              setItemToDelete(item);
+                              setVoidItemReason('');
+                            setItemToDelete(item);
                               setDeleteQty(item.quantity);
                             }}
                             className="w-7 h-7 rounded-lg bg-[#ba1a1a] hover:bg-[#93000a] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-2 shadow-2xs"
@@ -513,7 +521,10 @@ const MejaPelangganViewInner: React.FC = () => {
                 {/* Tombol Batalkan Seluruh Pesanan Meja */}
                 <button
                   type="button"
-                  onClick={() => setIsCancelTableModalOpen(true)}
+                  onClick={() => {
+                    setVoidTableReason('');
+                    setIsCancelTableModalOpen(true);
+                  }}
                   className="w-full py-2.5 px-3 rounded-xl bg-[#ba1a1a] hover:bg-[#93000a] text-white font-bold text-xs transition-colors cursor-pointer flex items-center justify-center mt-1 shadow-xs"
                 >
                   <span>Batalkan Seluruh Pesanan Meja {selectedTable.number}</span>
@@ -593,6 +604,24 @@ const MejaPelangganViewInner: React.FC = () => {
               </div>
             )}
 
+            <div className="space-y-1.5">
+              <label htmlFor="void-item-reason" className="text-xs font-semibold text-[#524344] block">
+                Alasan pembatalan
+              </label>
+              <textarea
+                id="void-item-reason"
+                value={voidItemReason}
+                onChange={(e) => setVoidItemReason(e.target.value)}
+                maxLength={200}
+                rows={2}
+                placeholder="Contoh: salah input atau pelanggan membatalkan"
+                className="w-full rounded-xl border border-[#ebe8e3] bg-white px-3 py-2 text-xs text-[#1c1c19] outline-none focus:border-[#ba1a1a] resize-none"
+              />
+              <p className="text-[11px] text-[#847374]">
+                Tercatat atas nama akun yang sedang login.
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#ebe8e3]">
               <button
                 type="button"
@@ -603,13 +632,16 @@ const MejaPelangganViewInner: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={!normalizeVoidReason(voidItemReason)}
                 onClick={async () => {
+                  const cleanReason = normalizeVoidReason(voidItemReason);
+                  if (!cleanReason) return;
                   const targetItem = itemToDelete;
                   const qty = itemToDelete.quantity > 1 ? deleteQty : 1;
                   setItemToDelete(null);
-                  await voidOrderItem(selectedTable.number, targetItem, 'Salah input kasir', qty);
+                  await voidOrderItem(selectedTable.number, targetItem, cleanReason, qty);
                 }}
-                className="py-2.5 px-3 rounded-xl bg-[#ba1a1a] hover:bg-[#93000a] text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
+                className="py-2.5 px-3 rounded-xl bg-[#ba1a1a] hover:bg-[#93000a] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
               >
                 {itemToDelete.quantity > 1
                   ? deleteQty >= itemToDelete.quantity
@@ -639,6 +671,24 @@ const MejaPelangganViewInner: React.FC = () => {
               </p>
             </div>
 
+            <div className="space-y-1.5">
+              <label htmlFor="void-table-reason" className="text-xs font-semibold text-[#524344] block">
+                Alasan pembatalan
+              </label>
+              <textarea
+                id="void-table-reason"
+                value={voidTableReason}
+                onChange={(e) => setVoidTableReason(e.target.value)}
+                maxLength={200}
+                rows={2}
+                placeholder="Contoh: pelanggan membatalkan pesanan"
+                className="w-full rounded-xl border border-[#ebe8e3] bg-white px-3 py-2 text-xs text-[#1c1c19] outline-none focus:border-[#ba1a1a] resize-none"
+              />
+              <p className="text-[11px] text-[#847374]">
+                Tercatat atas nama akun yang sedang login.
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#ebe8e3]">
               <button
                 type="button"
@@ -649,12 +699,15 @@ const MejaPelangganViewInner: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={!normalizeVoidReason(voidTableReason)}
                 onClick={async () => {
+                  const cleanReason = normalizeVoidReason(voidTableReason);
+                  if (!cleanReason) return;
                   setIsCancelTableModalOpen(false);
                   setMobileDrawerOpen(false);
-                  await voidTableOrder(selectedTable.number, 'Dibatalkan oleh kasir');
+                  await voidTableOrder(selectedTable.number, cleanReason);
                 }}
-                className="py-2.5 px-3 rounded-xl bg-[#ba1a1a] hover:bg-[#93000a] text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
+                className="py-2.5 px-3 rounded-xl bg-[#ba1a1a] hover:bg-[#93000a] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
               >
                 Batalkan Meja
               </button>

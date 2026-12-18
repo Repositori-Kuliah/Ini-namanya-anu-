@@ -173,6 +173,35 @@ export interface TransactionRecord {
   items?: { name: string; quantity: number; price: number }[];
 }
 
+export interface VoidAuditItem {
+  auditItemId: number;
+  orderId: number;
+  orderItemId: number;
+  productId?: number | null;
+  productName: string;
+  quantityBefore: number;
+  quantityVoided: number;
+  unitPrice: number;
+  lineAmount: number;
+  note?: string | null;
+  itemStatus?: string | null;
+}
+
+export interface VoidAuditEvent {
+  auditId: number;
+  sessionId: number;
+  orderId?: number | null;
+  action: 'void_item' | 'void_table';
+  reason: string;
+  actorId: string;
+  actorRole: string;
+  actorName: string;
+  totalBefore: number;
+  totalAfter: number;
+  createdAt: string;
+  items: VoidAuditItem[];
+}
+
 export interface KitchenTicketItem {
   orderItemId?: number;
   name: string;

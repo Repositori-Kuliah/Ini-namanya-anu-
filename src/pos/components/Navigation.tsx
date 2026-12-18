@@ -117,6 +117,8 @@ export const MobileHeader: React.FC = () => {
         return 'Laporan';
       case 'whatsapp-struk':
         return 'WhatsApp';
+      case 'audit-void':
+        return 'Audit Void';
       case 'pengaturan':
         return 'Pengaturan';
       default:
@@ -286,6 +288,7 @@ export const MobileBottomNav: React.FC = () => {
                 { label: 'Atur Meja', icon: 'deck', view: 'kelola-meja' as AppView },
                 { label: 'Karyawan', icon: 'badge', view: 'akun-staf-dan-role' as AppView },
                 { label: 'Laporan', icon: 'query_stats', view: 'laporan' as AppView },
+                { label: 'Audit Void', icon: 'fact_check', view: 'audit-void' as AppView },
                 ...(currentUser?.role === 'owner'
                   ? [{ label: 'WhatsApp', icon: 'chat', view: 'whatsapp-struk' as AppView }]
                   : []),
@@ -361,6 +364,7 @@ export const DesktopSidebar: React.FC = () => {
     { label: 'Atur Meja', icon: 'deck', view: 'kelola-meja' as AppView },
     { label: 'Karyawan', icon: 'badge', view: 'akun-staf-dan-role' as AppView },
     { label: 'Laporan', icon: 'query_stats', view: 'laporan' as AppView },
+    { label: 'Audit Void', icon: 'fact_check', view: 'audit-void' as AppView },
     ...(currentUser?.role === 'owner'
       ? [{ label: 'WhatsApp', icon: 'chat', view: 'whatsapp-struk' as AppView }]
       : []),
@@ -512,6 +516,8 @@ export const DesktopHeader: React.FC = () => {
         return 'Laporan';
       case 'whatsapp-struk':
         return 'WhatsApp';
+      case 'audit-void':
+        return 'Audit Void';
       case 'pengaturan':
         return 'Pengaturan';
       default:
