@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { BillItem, SplitPaymentDetail } from '../types';
 import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import { useScrollDirection } from '../../lib/useScrollDirection';
+import { CashDrawerPanel } from './CashDrawerPanel';
 
 export const CheckoutView: React.FC = () => {
   const isHeaderVisible = useScrollDirection();
@@ -215,6 +216,8 @@ export const CheckoutView: React.FC = () => {
           <span>Segarkan Antrean</span>
         </button>
       </div>
+
+      <CashDrawerPanel />
 
       {/* Grid Dua Kolom: KIRI (Antrean Tagihan) & KANAN (Detail Pembayaran) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

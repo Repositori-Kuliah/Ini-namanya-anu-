@@ -39,7 +39,7 @@ export const PengaturanView: React.FC = () => {
 
   // Pengaturan Jam Operasional
   const [openHourInput, setOpenHourInput] = useState(storeSettings.openHour || '08:00');
-  const [closeHourInput, setCloseHourInput] = useState(storeSettings.closeHour || '22:00');
+  const [closeHourInput, setCloseHourInput] = useState(storeSettings.closeHour || '20:00');
 
   // Pengaturan WiFi Tamu Restoran
   const [enableWifiInput, setEnableWifiInput] = useState(storeSettings.enableGuestWifi ?? true);
@@ -57,7 +57,7 @@ export const PengaturanView: React.FC = () => {
     setServiceRateInput(String(storeSettings.serviceChargeRate ?? 5));
     setRoundingRuleInput(storeSettings.roundingRule ?? 'none');
     setOpenHourInput(storeSettings.openHour || '08:00');
-    setCloseHourInput(storeSettings.closeHour || '22:00');
+    setCloseHourInput(storeSettings.closeHour || '20:00');
     setEnableWifiInput(storeSettings.enableGuestWifi ?? true);
     setWifiSsidInput(storeSettings.wifiSsid ?? '');
     setWifiPasswordInput(storeSettings.wifiPassword ?? '');

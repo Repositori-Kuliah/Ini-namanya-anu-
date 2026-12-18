@@ -31,6 +31,12 @@ import {
 } from '../src/lib/domain.ts';
 import { placeholderImage } from '../src/lib/placeholder.ts';
 import { buildReceiptPdfBytes } from '../src/lib/pdf.ts';
+import {
+  calculateCashDifference,
+  calculateExpectedDrawer,
+  isClosingHourReached,
+  parseClosingHour,
+} from '../src/lib/cashDrawer.ts';
 
 // --- Aturan dasar yang harus tetap berlaku (LILOS) ---
 
@@ -166,6 +172,17 @@ test('isWhatsAppReceiptPending(): sembunyikan pembayaran yang sudah pernah dikir
   assert.equal(isWhatsAppReceiptPending(303, sent), true);
   assert.equal(isWhatsAppReceiptPending(undefined, sent), false);
   assert.equal(isWhatsAppReceiptPending(Number.NaN, sent), false);
+});
+
+test('cash drawer: hitung uang seharusnya di laci saat jam tutup 20.00 WIB', () => {
+  assert.equal(parseClosingHour('20:00'), 1200);
+  assert.equal(parseClosingHour('25:00'), null);
+  assert.equal(isClosingHourReached('20:00', new Date('2026-12-18T12:59:00Z')), false); // 19:59 WIB
+  assert.equal(isClosingHourReached('20:00', new Date('2026-12-18T13:00:00Z')), true); // 20:00 WIB
+  assert.equal(calculateExpectedDrawer(200000, 350000), 550000);
+  assert.equal(calculateExpectedDrawer(Number.NaN, 350000), 350000);
+  assert.equal(calculateCashDifference(540000, 550000), -10000);
+  assert.equal(calculateCashDifference(560000, 550000), 10000);
 });
 
 test('normalizeVoidReason(): alasan pembatalan wajib 3-200 karakter', () => {

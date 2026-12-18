@@ -20,6 +20,7 @@ import {
   validateCashPayment,
   type BillOptions,
 } from '../../lib/domain';
+import { calculateCashDifference, calculateExpectedDrawer } from '../../lib/cashDrawer';
 import { placeholderImage, isPlaceholder } from '../../lib/placeholder';
 
 export type AppView =
@@ -159,6 +160,27 @@ const ORDER_TO_TABLE: Record<string, TableStatus> = { submitted: 'terkirim', pre
 const ORDER_TO_TICKET: Record<string, KitchenTicket['status']> = { submitted: 'new', preparing: 'preparing', ready: 'ready', served: 'served' };
 
 const GUEST_USER: StaffUser = { id: '', name: '', email: '', role: 'kasir', avatar: '', shift: '', terminal: '' };
+const SHIFT_STORAGE_KEY = 'rg_pos_cashier_shift_v2';
+const createIdleShift = (): CashierShift => ({
+  isOpen: false,
+  modalAwal: 0,
+  kasMasuk: 0,
+  totalLaci: 0,
+  openedAt: new Date().toISOString(),
+  openedBy: 'Kasir',
+});
+const loadStoredShift = (): CashierShift => {
+  if (typeof window === 'undefined') return createIdleShift();
+  try {
+    const raw = localStorage.getItem(SHIFT_STORAGE_KEY);
+    if (!raw) return createIdleShift();
+    const parsed = JSON.parse(raw);
+    if (parsed?.day === today() && parsed?.shift && typeof parsed.shift.isOpen === 'boolean') {
+      return parsed.shift as CashierShift;
+    }
+  } catch {}
+  return createIdleShift();
+};
 const toStaffUser = (p: any, email: string): StaffUser => ({
   id: p.id, name: p.full_name, email: p.email || email, role: ROLE_FROM_DB[p.role] ?? 'kasir',
   avatar: '', shift: p.shift || '', terminal: p.terminal || '',
@@ -278,7 +300,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           soundEnabled: parsed.soundEnabled ?? true,
           soundStation: parsed.soundStation || 'Semua Bagian',
           openHour: parsed.openHour || '08:00',
-          closeHour: parsed.closeHour || '22:00',
+          closeHour: parsed.closeHour || '20:00',
           forceClose: parsed.forceClose ?? false,
           kdsEnabled: parsed.kdsEnabled ?? parsed.enableKitchenDisplay ?? true,
           enableKitchenDisplay: parsed.enableKitchenDisplay ?? parsed.kdsEnabled ?? true,
@@ -302,7 +324,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       soundEnabled: true,
       soundStation: 'Semua Bagian',
       openHour: '08:00',
-      closeHour: '22:00',
+      closeHour: '20:00',
       forceClose: false,
       kdsEnabled: true,
       enableKitchenDisplay: true,
@@ -442,22 +464,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [storeSettings.soundEnabled]);
 
-  // Cashier Shift State (disimpan hanya di memori sesi React, tidak di localStorage)
-  const [cashierShift, setCashierShift] = useState<CashierShift>(() => ({
-    isOpen: false,
-    modalAwal: 0,
-    kasMasuk: 0,
-    totalLaci: 0,
-    openedAt: new Date().toISOString(),
-    openedBy: 'Kasir',
-  }));
+  // Cashier Shift State (disimpan per hari agar modal awal dan hitungan laci bertahan saat refresh)
+  const [cashierShift, setCashierShift] = useState<CashierShift>(loadStoredShift);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(SHIFT_STORAGE_KEY, JSON.stringify({ day: today(), shift: cashierShift }));
+    } catch {}
+  }, [cashierShift]);
 
   const openCashierShift = useCallback((modalAwal: number) => {
+    const opening = Number.isFinite(modalAwal) && modalAwal >= 0 ? Math.round(modalAwal) : 0;
     const shift: CashierShift = {
       isOpen: true,
-      modalAwal,
+      modalAwal: opening,
       kasMasuk: 0,
-      totalLaci: modalAwal,
+      totalLaci: calculateExpectedDrawer(opening, 0),
       openedAt: new Date().toISOString(),
       openedBy: currentUser.name || 'Kasir',
     };
@@ -465,10 +488,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [currentUser.name]);
 
   const closeCashierShift = useCallback((physicalCash: number) => {
-    const diff = physicalCash - cashierShift.totalLaci;
+    const expected = calculateExpectedDrawer(cashierShift.modalAwal, cashierShift.kasMasuk);
+    const diff = calculateCashDifference(physicalCash, expected);
     const closed: CashierShift = {
       ...cashierShift,
       isOpen: false,
+      totalLaci: expected,
       physicalCash,
       cashDifference: diff,
       closedAt: new Date().toISOString(),
@@ -1565,7 +1590,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return {
             ...prev,
             kasMasuk: newKasMasuk,
-            totalLaci: prev.modalAwal + newKasMasuk,
+            totalLaci: calculateExpectedDrawer(prev.modalAwal, newKasMasuk),
           };
         });
       }
