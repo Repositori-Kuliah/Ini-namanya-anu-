@@ -1,19 +1,32 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { billFromTransaction, buildReceiptData } from '../../lib/receipt';
-import { RECEIPT_WIDTH_58MM, RECEIPT_WIDTH_80MM, shareReceiptPdf } from '../../lib/escpos';
+import {
+  loadMonoImage,
+  RECEIPT_WIDTH_58MM,
+  RECEIPT_WIDTH_80MM,
+  shareReceiptPdf,
+  type MonoImage,
+} from '../../lib/escpos';
+import { publicAsset } from '../../lib/publicAsset';
 import { canSendReceiptViaWhatsApp, isWhatsAppReceiptPending } from '../../lib/domain';
 import { loadSentWhatsAppPaymentIds, markWhatsAppReceiptSent } from '../../lib/whatsappReceiptLog';
 import type { TransactionRecord } from '../types';
+
+const LOGO_DOTS_58MM = 96;
+const LOGO_DOTS_80MM = 144;
 
 export const WhatsAppReceiptsView: React.FC = () => {
   const { transactions, storeSettings, currentUser, showToast, openReceiptModal } = useApp();
   const [sentIds, setSentIds] = useState<Set<number>>(new Set());
   const [loadingSent, setLoadingSent] = useState(true);
   const [sharingId, setSharingId] = useState<number | null>(null);
+  const [logo, setLogo] = useState<MonoImage | null>(null);
 
   const isOwner = canSendReceiptViaWhatsApp(currentUser?.role);
-  const receiptWidth = storeSettings?.receiptPaperSize === '80mm' ? RECEIPT_WIDTH_80MM : RECEIPT_WIDTH_58MM;
+  const is80mm = storeSettings?.receiptPaperSize === '80mm';
+  const receiptWidth = is80mm ? RECEIPT_WIDTH_80MM : RECEIPT_WIDTH_58MM;
+  const targetLogoDots = is80mm ? LOGO_DOTS_80MM : LOGO_DOTS_58MM;
 
   useEffect(() => {
     let alive = true;
@@ -26,6 +39,20 @@ export const WhatsAppReceiptsView: React.FC = () => {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    loadMonoImage(publicAsset('/logo-rawon-struk.png'), { targetWidth: targetLogoDots })
+      .then((image) => {
+        if (alive) setLogo(image);
+      })
+      .catch(() => {
+        /* PDF tetap bisa dibuat tanpa logo. */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [targetLogoDots]);
 
   const receiptTransactions = useMemo(() => {
     const paid = transactions.filter(
@@ -60,6 +87,7 @@ export const WhatsAppReceiptsView: React.FC = () => {
       const receiptData = buildReceiptData(bill, storeSettings);
       const outcome = await shareReceiptPdf(receiptData, {
         width: receiptWidth,
+        logo: logo ?? undefined,
         fileName: `struk-${bill.billNumber}`,
       });
       if (outcome === 'cancelled') return;

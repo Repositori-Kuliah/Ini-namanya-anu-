@@ -15,7 +15,10 @@ export function renderReceiptPdf(
   options: RenderReceiptOptions = {},
 ): Uint8Array {
   const width = options.width ?? RECEIPT_WIDTH_58MM;
-  return buildReceiptPdfBytes(buildReceiptLines(data, width), { width });
+  return buildReceiptPdfBytes(buildReceiptLines(data, width), {
+    width,
+    logo: options.logo ?? null,
+  });
 }
 
 /**

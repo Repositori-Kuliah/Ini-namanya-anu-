@@ -185,3 +185,15 @@ test('buildReceiptPdfBytes(): menyusun PDF struk 58mm dan 80mm dengan teks yang 
   const pdf80 = new TextDecoder().decode(buildReceiptPdfBytes(lines, { width: 48 }));
   assert.match(pdf80, /\/MediaBox \[0 0 226\.77 /);
 });
+
+test('buildReceiptPdfBytes(): menanam logo 1-bit dan tetap jauh di bawah 2,14 MiB', () => {
+  const lines = [{ text: 'RAWON GUSTI', bold: true }, { text: 'TOTAL 115.500' }];
+  const logo = { width: 16, height: 4, data: new Uint8Array(8).fill(0xaa) };
+  const bytes = buildReceiptPdfBytes(lines, { width: 32, logo });
+  const pdf = new TextDecoder().decode(bytes);
+  assert.match(pdf, /\/Subtype \/Image/);
+  assert.match(pdf, /\/Width 16 \/Height 4/);
+  assert.match(pdf, /\/Im1 Do/);
+  assert.equal(bytes.length < 2.14 * 1024 * 1024, true);
+  assert.equal(bytes.length < 10 * 1024, true);
+});
