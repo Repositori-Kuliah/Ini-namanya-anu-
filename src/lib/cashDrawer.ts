@@ -35,3 +35,22 @@ export const calculateCashDifference = (physicalCash: number, expectedCash: numb
   const expected = Number.isFinite(expectedCash) ? expectedCash : 0;
   return Math.round(physical - expected);
 };
+
+export const sanitizeIdrInput = (value: string): string =>
+  String(value ?? '')
+    .replace(/\D/g, '')
+    .replace(/^0+(?=\d)/, '');
+
+export const formatIdrInput = (value: string): string => {
+  const digits = sanitizeIdrInput(value);
+  if (!digits) return '';
+  const amount = Number(digits);
+  return Number.isSafeInteger(amount) ? amount.toLocaleString('id-ID') : '';
+};
+
+export const parseIdrInput = (value: string): number => {
+  const digits = sanitizeIdrInput(value);
+  if (!digits) return Number.NaN;
+  const amount = Number(digits);
+  return Number.isSafeInteger(amount) ? amount : Number.NaN;
+};

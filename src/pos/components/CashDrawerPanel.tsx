@@ -4,7 +4,10 @@ import { useLockBodyScroll } from '../../lib/useLockBodyScroll';
 import {
   calculateCashDifference,
   calculateExpectedDrawer,
+  formatIdrInput,
   isClosingHourReached,
+  parseIdrInput,
+  sanitizeIdrInput,
 } from '../../lib/cashDrawer';
 
 const rp = (value: number) => `Rp ${Math.round(value || 0).toLocaleString('id-ID')}`;
@@ -41,10 +44,10 @@ export const CashDrawerPanel: React.FC = () => {
 
   useLockBodyScroll(closeModalOpen);
 
-  const parsedOpening = openingInput.trim() === '' ? NaN : Number(openingInput);
+  const parsedOpening = parseIdrInput(openingInput);
   const openingValid = Number.isFinite(parsedOpening) && parsedOpening >= 0;
 
-  const parsedPhysical = physicalInput.trim() === '' ? NaN : Number(physicalInput);
+  const parsedPhysical = parseIdrInput(physicalInput);
   const physicalValid = Number.isFinite(parsedPhysical) && parsedPhysical >= 0;
   const liveDifference = useMemo(
     () => (physicalValid ? calculateCashDifference(parsedPhysical, expectedDrawer) : null),
@@ -148,13 +151,12 @@ export const CashDrawerPanel: React.FC = () => {
                 <span className="text-xs font-semibold text-[#524344] mr-1.5">Rp</span>
                 <input
                   id="opening-cash-input"
-                  type="number"
-                  min={0}
+                  type="text"
                   inputMode="numeric"
-                  value={openingInput}
-                  onChange={(e) => setOpeningInput(e.target.value)}
+                  value={formatIdrInput(openingInput)}
+                  onChange={(e) => setOpeningInput(sanitizeIdrInput(e.target.value))}
                   placeholder="0"
-                  className="w-36 bg-transparent text-xs font-semibold text-[#1c1c19] outline-none tabular-nums"
+                  className="w-40 sm:w-44 bg-transparent text-xs font-semibold text-[#1c1c19] outline-none tabular-nums"
                 />
               </div>
             </div>
@@ -286,11 +288,10 @@ export const CashDrawerPanel: React.FC = () => {
                 <span className="text-xs font-semibold text-[#524344] mr-1.5">Rp</span>
                 <input
                   id="physical-cash-input"
-                  type="number"
-                  min={0}
+                  type="text"
                   inputMode="numeric"
-                  value={physicalInput}
-                  onChange={(e) => setPhysicalInput(e.target.value)}
+                  value={formatIdrInput(physicalInput)}
+                  onChange={(e) => setPhysicalInput(sanitizeIdrInput(e.target.value))}
                   placeholder="0"
                   autoFocus
                   className="w-full bg-transparent text-sm font-semibold text-[#1c1c19] outline-none tabular-nums"

@@ -34,8 +34,11 @@ import { buildReceiptPdfBytes } from '../src/lib/pdf.ts';
 import {
   calculateCashDifference,
   calculateExpectedDrawer,
+  formatIdrInput,
   isClosingHourReached,
   parseClosingHour,
+  parseIdrInput,
+  sanitizeIdrInput,
 } from '../src/lib/cashDrawer.ts';
 
 // --- Aturan dasar yang harus tetap berlaku (LILOS) ---
@@ -183,6 +186,17 @@ test('cash drawer: hitung uang seharusnya di laci saat jam tutup 20.00 WIB', () 
   assert.equal(calculateExpectedDrawer(Number.NaN, 350000), 350000);
   assert.equal(calculateCashDifference(540000, 550000), -10000);
   assert.equal(calculateCashDifference(560000, 550000), 10000);
+});
+
+test('IDR input: format ribuan otomatis saat mengetik', () => {
+  assert.equal(formatIdrInput('50000'), '50.000');
+  assert.equal(formatIdrInput('1000000'), '1.000.000');
+  assert.equal(formatIdrInput('1.000.000'), '1.000.000');
+  assert.equal(formatIdrInput('abc'), '');
+  assert.equal(sanitizeIdrInput('00'), '0');
+  assert.equal(sanitizeIdrInput('001250000'), '1250000');
+  assert.equal(parseIdrInput('1.250.000'), 1250000);
+  assert.equal(parseIdrInput(''), Number.NaN);
 });
 
 test('normalizeVoidReason(): alasan pembatalan wajib 3-200 karakter', () => {
